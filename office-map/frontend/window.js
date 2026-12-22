@@ -1,7 +1,7 @@
 // ── 창문 모드 ────────────────────────────────────────────────
 // 오피스맵 없이 서울숲 주변 CCTV 6곳을 화면 가득 본다 (사내망 전용)
 import { NEAR_CAMERAS } from './outside-cameras.js';
-import { createUticFrame, fitUticFrame } from './outside-utic.js';
+import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
 // 한꺼번에 열면 같은 확인 주소가 1초에 여러 번 호출돼 UTIC 차단 기준(1초 5회)에 가까워진다
 const STAGGER = 1500;
@@ -24,20 +24,21 @@ const cells = NEAR_CAMERAS.slice(0, 6).map(camera => {
 let fill = true;
 let key = null;
 let timers = [];
+let players = [];
 const fit = () => cells.forEach(({ cell }) => fitUticFrame(cell, fill));
 
 // 탭이 뒤로 가면 끊고, 돌아오면 다시 하나씩 연다
 function stop() {
   timers.forEach(clearTimeout);
   timers = [];
-  cells.forEach(({ cell }) => cell.querySelector('.utic-frame')?.remove());
+  players.forEach(p => p.stop());
+  players = [];
 }
 function start() {
   stop();
   if (!key || document.hidden) return;
-  timers = cells.map(({ camera, cell, label }, i) => setTimeout(() => {
-    cell.insertBefore(createUticFrame(camera, key), label);
-    fitUticFrame(cell, fill);
+  timers = cells.map(({ camera, cell }, i) => setTimeout(() => {
+    players.push(mountUticFrame(cell, camera, key, fill));
   }, i * STAGGER));
 }
 

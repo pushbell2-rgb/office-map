@@ -6,7 +6,7 @@
 // 팝업을 보는 동안에는
 // body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
 import { NEAR_CAMERAS } from './outside-cameras.js';
-import { createUticFrame, fitUticFrame } from './outside-utic.js';
+import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
@@ -176,18 +176,20 @@ export function initOutside() {
   }
 
   const fitUtic = () => fitUticFrame(uticBox);
+  let utic = null;
+  const stopUtic = () => { utic?.stop(); utic = null; };
 
   function showNear(camera, key) {
     current = camera;
-    uticBox.replaceChildren(createUticFrame(camera, key));
-    fitUtic();
+    stopUtic();
+    utic = mountUticFrame(uticBox, camera, key);
     status.textContent = '실시간 영상은 화면이 뜨기까지 몇 초에서 수십 초 걸려요';
   }
 
   function setMode(near) {
     clearTimeout(retryTimer);
     player.stop();
-    uticBox.replaceChildren();
+    stopUtic();
     spotsEl.innerHTML = roadsEl.innerHTML = '';
     uticBox.hidden = !near;
     roadsEl.hidden = video.hidden = near;
@@ -245,7 +247,7 @@ export function initOutside() {
     modal.hidden = true;
     clearTimeout(retryTimer);
     player.stop();
-    uticBox.replaceChildren();
+    stopUtic();
     document.body.classList.remove('outside-viewing');
     capture();
   }

@@ -1072,6 +1072,8 @@ let lastCompassTheta = null;
 function removePinFromScene(id) {
   const pin = userPins.get(id);
   if (!pin) return;
+  // 그룹만 빼면 자식 CSS2DObject 의 이름표(DOM)가 화면에 남으므로 직접 제거
+  pin.traverse(o => { if (o.isCSS2DObject) o.element.remove(); });
   scene.remove(pin);
   userPins.delete(id);
   disconnectedPins.delete(id);
