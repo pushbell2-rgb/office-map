@@ -1,7 +1,8 @@
 // ── 창문 모드 ────────────────────────────────────────────────
-// 오피스맵 없이 서울숲 주변 CCTV 를 화면 가득 본다 (사내망 전용). 3×2(6곳) ↔ 2×2(4곳)
+// 오피스맵 없이 서울숲 주변 CCTV 를 화면 가득 본다 (사내망 전용). 2×2(4곳). 더 늘리면 UTIC 요청이 많아져 차단 위험이 커진다
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
+import { initCastHost } from './cast-host.js';
 
 // 한꺼번에 열면 같은 확인 주소가 1초에 여러 번 호출돼 UTIC 차단 기준(1초 5회)에 가까워진다
 const STAGGER = 1500;
@@ -9,10 +10,8 @@ const STAGGER = 1500;
 const grid = document.getElementById('grid');
 const message = document.getElementById('message');
 const fitButton = document.getElementById('fit');
-const layoutButton = document.getElementById('layout');
-const LAYOUT_KEY = 'lf-window-layout'; // 고른 배열은 다음에 열 때도 유지
 
-const cells = NEAR_CAMERAS.slice(0, 6).map(camera => {
+const cells = NEAR_CAMERAS.slice(0, 4).map(camera => {
   const cell = document.createElement('div');
   cell.className = 'cell';
   const label = document.createElement('span');
@@ -25,45 +24,26 @@ const cells = NEAR_CAMERAS.slice(0, 6).map(camera => {
 
 let fill = true;
 let key = null;
-let count = localStorage.getItem(LAYOUT_KEY) === '4' ? 4 : 6;
+let timers = [];
+let players = [];
+let casting = false;
 const fit = () => cells.forEach(({ cell }) => fitUticFrame(cell, fill));
 
-function stopCell(entry) {
-  clearTimeout(entry.timer);
-  entry.player?.stop();
-  entry.player = null;
-}
-function startCell(entry, delay) {
-  entry.timer = setTimeout(() => {
-    entry.player = mountUticFrame(entry.cell, entry.camera, key, fill);
-  }, delay);
-}
-
 // 탭이 뒤로 가면 끊고, 돌아오면 다시 하나씩 연다
+function stop() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  players.forEach(p => p.stop());
+  players = [];
+}
 function start() {
-  cells.forEach(stopCell);
-  if (!key || document.hidden) return;
-  cells.slice(0, count).forEach((entry, i) => startCell(entry, i * STAGGER));
+  if (casting && players.length) return; // 송출 중에는 다른 탭을 봐도 계속 재생
+  stop();
+  if (!key || (document.hidden && !casting)) return;
+  timers = cells.map(({ camera, cell }, i) => setTimeout(() => {
+    players.push(mountUticFrame(cell, camera, key, fill));
+  }, i * STAGGER));
 }
-
-// 배열을 바꿀 때 계속 보이는 칸은 그대로 두고, 숨는 칸만 끊고 새로 보이는 칸만 연다
-function applyLayout(next) {
-  const before = count;
-  count = next;
-  grid.classList.toggle('grid--4', count === 4);
-  layoutButton.textContent = count === 4 ? '3×2 보기' : '2×2 보기';
-  cells.forEach((entry, i) => { entry.cell.hidden = i >= count; });
-  if (key && !document.hidden) {
-    cells.slice(count, before).forEach(stopCell);
-    cells.slice(before, count).forEach((entry, i) => startCell(entry, i * STAGGER));
-  }
-  fit();
-}
-applyLayout(count);
-layoutButton.addEventListener('click', () => {
-  applyLayout(count === 6 ? 4 : 6);
-  localStorage.setItem(LAYOUT_KEY, String(count));
-});
 
 window.addEventListener('resize', fit);
 document.addEventListener('visibilitychange', start);
@@ -90,6 +70,7 @@ const me = readMe();
 const socket = io();
 const announce = () => { if (key) socket.emit(document.hidden ? 'window-leave' : 'window-enter', me); };
 socket.on('connect', announce);
+initCastHost(socket, document.getElementById('cast'), on => { casting = on; if (!on && document.hidden) start(); });
 document.addEventListener('visibilitychange', announce);
 socket.on('window-viewers', viewers => {
   document.getElementById('viewers').hidden = !viewers.length;

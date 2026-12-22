@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
 const { stillPath } = require('./still');
+const setupCast = require('./cast');
 
 const app = express();
 const server = http.createServer(app);
@@ -195,6 +196,8 @@ function isOfficeRequest(req) {
   const prefix = process.env.UTIC_IP_PREFIX; // 예: 203.0.113.
   return !!prefix && String(forwarded).split(',')[0].trim().startsWith(prefix);
 }
+
+setupCast(io, isOfficeRequest);
 
 app.get('/api/outside', (req, res) => {
   const apiKey = process.env.ITS_API_KEY || null;
