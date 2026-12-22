@@ -6,6 +6,7 @@
 // 팝업을 보는 동안에는
 // body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
 import { NEAR_CAMERAS } from './outside-cameras.js';
+import { createUticFrame, fitUticFrame } from './outside-utic.js';
 
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
@@ -15,9 +16,6 @@ const LIST_TTL = 5 * 60 * 1000;
 const RETRY_DELAY = 30 * 1000;
 const CAPTURE_TIMEOUT = 15 * 1000;
 const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
-
-const UTIC_PLAYER = 'https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp';
-const UTIC_WIDTH = 420; // 영상 페이지를 이 크기로 띄운 뒤 팝업 폭에 맞춰 확대·축소
 
 let listCache = { at: 0, promise: null };
 let configPromise = null;
@@ -132,6 +130,7 @@ export function initOutside() {
 
   const sourceEl = document.getElementById('outside-sources');
   const uticBox  = document.getElementById('outside-utic');
+  const windowLink = document.getElementById('outside-window-link');
   const credit   = document.getElementById('outside-credit');
 
   const preview       = document.getElementById('outside-preview');
@@ -176,23 +175,7 @@ export function initOutside() {
     player.play(camera.url);
   }
 
-  // UTIC 영상 페이지. sandbox 에 allow-modals 를 빼서 페이지의 alert 는 막는다
-  function fitUtic() {
-    const frame = uticBox.firstElementChild;
-    if (frame) frame.style.transform = `scale(${uticBox.clientWidth / UTIC_WIDTH})`;
-  }
-
-  // 영상 페이지는 약 30초마다 스스로 새로고침하며 계속 실시간 영상을 보여준다
-  function createUticFrame(camera, key) {
-    const frame = document.createElement('iframe');
-    frame.title = `${camera.name} CCTV`;
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    frame.src = `${UTIC_PLAYER}?${new URLSearchParams({
-      key, cctvid: camera.cctvid, cctvName: encodeURIComponent(camera.name), kind: 'Seoul',
-      cctvip: '', cctvch: camera.ch, id: camera.id, cctvpasswd: '', cctvport: '',
-    })}`;
-    return frame;
-  }
+  const fitUtic = () => fitUticFrame(uticBox);
 
   function showNear(camera, key) {
     current = camera;
@@ -244,6 +227,7 @@ export function initOutside() {
     try {
       const { apiKey, uticKey } = await getConfig();
       if (mine !== opened) return;
+      windowLink.hidden = !uticKey;
       sourceEl.hidden = !(uticKey && apiKey); // 사내망에서만 두 가지 중 선택
       if (!uticKey) return showHighway();
       if (!apiKey) return showNearList(uticKey);
@@ -341,6 +325,7 @@ export function initOutside() {
   document.getElementById('outside-btn').addEventListener('click', open);
   preview.addEventListener('click', open);
   document.getElementById('outside-close').addEventListener('click', close);
+  windowLink.addEventListener('click', close); // 새 탭의 창문 모드로 넘어가면 팝업 영상은 끊는다
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
   window.addEventListener('resize', () => { capture(); fitUtic(); });

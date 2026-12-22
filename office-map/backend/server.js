@@ -217,11 +217,25 @@ function broadcast() {
   io.emit('users-update', Array.from(users.values()));
 }
 
+// 창문 모드를 보고 있는 사람 (탭이 앞에 있을 때만)
+const windowViewers = new Map(); // socketId → { name, emoji }
+const broadcastViewers = () => io.emit('window-viewers', Array.from(windowViewers.values()));
+
 io.on('connection', (socket) => {
   console.log('[소켓] 연결:', socket.id);
   const color = PIN_COLORS[colorIdx++ % PIN_COLORS.length];
 
   socket.emit('users-update', Array.from(users.values()));
+  socket.emit('window-viewers', Array.from(windowViewers.values()));
+
+  socket.on('window-enter', (me) => {
+    windowViewers.set(socket.id, {
+      name: String(me?.name || '익명').slice(0, 20),
+      emoji: String(me?.emoji || '🙂').slice(0, 8),
+    });
+    broadcastViewers();
+  });
+  socket.on('window-leave', () => { if (windowViewers.delete(socket.id)) broadcastViewers(); });
 
   socket.on('join', ({ name, emoji, clientId }) => {
     const userName = name || '익명';
@@ -286,6 +300,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     console.log('[소켓] 연결 끊김:', socket.id);
+    if (windowViewers.delete(socket.id)) broadcastViewers();
     const user = users.get(socket.id);
     if (user) {
       user.disconnected = true;

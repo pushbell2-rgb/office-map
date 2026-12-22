@@ -1270,7 +1270,7 @@ body { font-family: -apple-system, 'Noto Sans KR', sans-serif; background: var(-
 }
 
 /* ── 바깥 구경 (CCTV) ─────────────────────────────────────── */
-.modal-card.outside-card { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.modal-card.outside-card { position: relative; width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
 .modal-card .outside-title { margin-bottom: 2px; }
 .outside-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
 .outside-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -1282,7 +1282,7 @@ body { font-family: -apple-system, 'Noto Sans KR', sans-serif; background: var(-
   background: var(--bg3); color: var(--text-muted); border: 1px solid var(--border);
 }
 .outside-tab.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.outside-video { display: block; width: 100%; aspect-ratio: 3 / 2; background: #000; border-radius: 8px; }
+.outside-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
 .outside-status { margin-top: 8px; font-size: 12px; color: var(--text); }
 .outside-source { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
 .outside-preview {
@@ -1300,6 +1300,11 @@ body.outside-viewing *, body.outside-viewing *::before, body.outside-viewing *::
   -webkit-backdrop-filter: none !important;
 }
 .outside-tabs[hidden], .outside-video[hidden], .outside-utic[hidden] { display: none; }
-.outside-utic { position: relative; width: 100%; aspect-ratio: 420 / 330; overflow: hidden; background: #000; border-radius: 8px; }
-.outside-utic iframe { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
-.outside-preview--near .outside-video { aspect-ratio: 16 / 9; }
+.outside-utic { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: 8px; }
+.utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
+.outside-window-link {
+  position: absolute; top: 28px; right: 24px; font-size: 12px; font-weight: 700; text-decoration: none;
+  color: #fff; background: var(--accent); border-radius: 999px; padding: 7px 14px;
+}
+.outside-window-link[hidden] { display: none; }
+#outside-viewers[hidden] { display: none; }

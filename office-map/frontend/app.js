@@ -1144,6 +1144,16 @@ function syncPins(users) {
 // ── 채팅 메시지 수신 ─────────────────────────────────────────
 const socket = io();
 
+// 창문 모드: 새 탭에 내 이름·아이콘을 넘기고, 지금 보고 있는 사람을 창문 아래에 표시
+document.getElementById('outside-window-link').addEventListener('click', () => {
+  localStorage.setItem('lf-me', JSON.stringify({ name: state.myName, emoji: state.myEmoji }));
+});
+socket.on('window-viewers', viewers => {
+  const el = document.getElementById('outside-viewers');
+  el.hidden = !viewers.length;
+  el.textContent = `👀 지금 창문 보는 중 ${viewers.map(v => v.emoji).slice(0, 8).join('')} ${viewers.length}명`;
+});
+
 // 접속 로그용 사용자 구분값 (IP 대신 브라우저별 영속 ID)
 const clientId = (() => {
   let id = localStorage.getItem('lf-client-id');
