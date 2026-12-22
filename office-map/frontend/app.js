@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ROOMS, ROOM_TYPES, ENTRANCES, CORRIDORS, WALLS, DESKS, FACILITIES } from './map-data.js';
 import { initFortune } from './fortune.js';
+import { initOutside } from './outside.js';
+initOutside();
 
 // ── 상수 ─────────────────────────────────────────────────────
 const FLOOR = { W: 158, D: 100, CX: 79, CZ: 50 };

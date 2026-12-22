@@ -185,6 +185,44 @@ app.get('/api/fortune-log', (req, res) => {
   res.json({ count: fortuneLog.length, daily, logs: fortuneLog });
 });
 
+// ── 지금 바깥 (도로 CCTV) ────────────────────────────────────
+// 국가교통정보센터 OpenAPI. 고속도로·국도만 제공되어 서울숲에서 가까운 경부선 등을 보여준다.
+// 영상 주소는 120분 뒤 만료되므로 서버가 받아 10분만 캐시. 키는 환경변수 ITS_API_KEY
+const ITS_API_KEY = process.env.ITS_API_KEY;
+const OFFICE = { lat: 37.5444, lon: 127.0374 };
+const CCTV_TTL = 10 * 60 * 1000;
+let cctvCache = { at: 0, list: [] };
+
+async function fetchCctvList() {
+  const params = new URLSearchParams({
+    apiKey: ITS_API_KEY, type: 'ex', cctvType: '4', getType: 'json',
+    minX: '126.95', maxX: '127.15', minY: '37.45', maxY: '37.62',
+  });
+  const r = await fetch(`https://openapi.its.go.kr:9443/cctvInfo?${params}`, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const rows = (await r.json()).response?.data || [];
+  const km = c => Math.hypot((c.coordy - OFFICE.lat) * 111, (c.coordx - OFFICE.lon) * 88.2);
+  return rows
+    .map(c => ({ name: c.cctvname.trim(), url: c.cctvurl, km: Math.round(km(c) * 10) / 10 }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 3);
+}
+
+app.get('/api/outside', async (req, res) => {
+  if (!ITS_API_KEY) return res.status(503).json({ error: 'unavailable' });
+  try {
+    if (Date.now() - cctvCache.at > CCTV_TTL) {
+      const list = await fetchCctvList();
+      if (!list.length) throw new Error('CCTV 0건');
+      cctvCache = { at: Date.now(), list };
+    }
+    res.json({ cameras: cctvCache.list });
+  } catch (e) {
+    console.error('[바깥] CCTV 조회 실패:', e.message);
+    res.status(502).json({ error: 'fetch failed' });
+  }
+});
+
 const users = new Map();
 const PIN_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 let colorIdx = 0;
