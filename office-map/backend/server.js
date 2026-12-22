@@ -218,8 +218,9 @@ app.get('/api/outside', async (req, res) => {
     }
     res.json({ cameras: cctvCache.list });
   } catch (e) {
-    console.error('[바깥] CCTV 조회 실패:', e.message);
-    res.status(502).json({ error: 'fetch failed' });
+    const code = e.cause?.code || e.name; // 원인 구분용 (타임아웃·인증서·차단). 키는 포함되지 않음
+    console.error('[바깥] CCTV 조회 실패:', e.message, code);
+    res.status(502).json({ error: 'fetch failed', code });
   }
 });
 
