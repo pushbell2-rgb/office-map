@@ -1,6 +1,7 @@
-// ── 바깥 구경 (출퇴근 교통길) ────────────────────────────────
+// ── 창문 (바깥 구경) ────────────────────────────────
 // 사내망: 서울숲 주변 교차로 CCTV(UTIC 영상 페이지를 iframe 으로), 대표는 한양대.
 //         고속도로·국도(국가교통정보센터, HLS)는 보조 탭
+//         우측 패널 하단에는 한양대 정지 이미지 한 장 (영상은 팝업에서만 — 지도와 함께 돌리면 끊김)
 // 사외망: 고속도로·국도만. 우측 패널 하단에는 접속 시점의 화면 한 장을 캡처해 둔다
 // 팝업을 보는 동안에는
 // body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
@@ -131,7 +132,6 @@ export function initOutside() {
 
   const sourceEl = document.getElementById('outside-sources');
   const uticBox  = document.getElementById('outside-utic');
-  const replay   = document.getElementById('outside-replay');
   const credit   = document.getElementById('outside-credit');
 
   const preview       = document.getElementById('outside-preview');
@@ -182,8 +182,8 @@ export function initOutside() {
     if (frame) frame.style.transform = `scale(${uticBox.clientWidth / UTIC_WIDTH})`;
   }
 
-  function showNear(camera, key) {
-    current = camera;
+  // 영상 페이지는 약 30초마다 스스로 새로고침하며 계속 실시간 영상을 보여준다
+  function createUticFrame(camera, key) {
     const frame = document.createElement('iframe');
     frame.title = `${camera.name} CCTV`;
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
@@ -191,10 +191,14 @@ export function initOutside() {
       key, cctvid: camera.cctvid, cctvName: encodeURIComponent(camera.name), kind: 'Seoul',
       cctvip: '', cctvch: camera.ch, id: camera.id, cctvpasswd: '', cctvport: '',
     })}`;
-    uticBox.replaceChildren(frame);
+    return frame;
+  }
+
+  function showNear(camera, key) {
+    current = camera;
+    uticBox.replaceChildren(createUticFrame(camera, key));
     fitUtic();
-    status.textContent = 'UTIC 영상은 한 번에 60초씩 제공돼요';
-    replay.onclick = () => showNear(camera, key);
+    status.textContent = '실시간 영상은 화면이 뜨기까지 몇 초에서 수십 초 걸려요';
   }
 
   function setMode(near) {
@@ -202,7 +206,7 @@ export function initOutside() {
     player.stop();
     uticBox.replaceChildren();
     spotsEl.innerHTML = roadsEl.innerHTML = '';
-    uticBox.hidden = replay.hidden = !near;
+    uticBox.hidden = !near;
     roadsEl.hidden = video.hidden = near;
     credit.textContent = near
       ? '거리는 서울숲 기준 · 출처: 경찰청 도시교통정보센터(UTIC) · 서울교통정보센터'
@@ -297,14 +301,19 @@ export function initOutside() {
     clearTimeout(timer);
     const mine = ++captureRun;
     try {
-      // 사내망: UTIC 영상은 다른 사이트 화면이라 캡처할 수 없어 안내 카드만 보여준다
+      // 사내망: UTIC 영상은 캡처할 수 없어 미리 저장해 둔 한양대 이미지를 보여준다
       if ((await getConfig()).uticKey) {
+        const image = new Image();
+        image.src = '/api/outside/still';
+        await image.decode();
         if (mine !== captureRun) return;
-        const [rep] = NEAR_CAMERAS;
+        previewCanvas.width = image.naturalWidth;
+        previewCanvas.height = image.naturalHeight;
+        previewCanvas.getContext('2d').drawImage(image, 0, 0);
+        preview.classList.add('outside-preview--near');
+        previewName.textContent = `${NEAR_CAMERAS[0].name} 앞 · 저장된 화면 · 눌러서 실시간 보기`;
         captured = true;
         capturing = false;
-        preview.classList.add('outside-preview--near');
-        previewName.textContent = `▶ ${rep.name} 앞 · ${rep.km.toFixed(1)}km · 눌러서 실시간 보기`;
         return;
       }
       const [camera] = (await getRoads())[0].cameras;
@@ -335,6 +344,7 @@ export function initOutside() {
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
   window.addEventListener('resize', () => { capture(); fitUtic(); });
+  preview.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
 
   capture();
 }
