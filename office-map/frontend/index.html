@@ -68,11 +68,14 @@
     <div class="modal-card outside-card">
       <h2 class="modal-title outside-title">🌤 바깥 구경</h2>
       <p class="outside-sub">출퇴근 교통길</p>
+      <div id="outside-sources" class="outside-tabs" hidden></div>
       <div id="outside-roads" class="outside-tabs"></div>
       <div id="outside-spots" class="outside-tabs outside-spots"></div>
       <video id="outside-video" class="outside-video" muted autoplay playsinline></video>
+      <div id="outside-utic" class="outside-utic" hidden></div>
       <p id="outside-status" class="outside-status"></p>
-      <p class="outside-source">고속도로·국도 CCTV · 거리는 서울숲 기준 · 출처: 국가교통정보센터</p>
+      <button id="outside-replay" class="outside-tab" hidden>↻ 다시 보기</button>
+      <p id="outside-credit" class="outside-source"></p>
       <div class="modal-actions">
         <button id="outside-close" class="btn-secondary">닫기</button>
       </div>

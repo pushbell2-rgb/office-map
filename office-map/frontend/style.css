@@ -1299,3 +1299,9 @@ body.outside-viewing *, body.outside-viewing *::before, body.outside-viewing *::
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+.outside-tabs[hidden], .outside-video[hidden], .outside-utic[hidden], #outside-replay[hidden] { display: none; }
+.outside-utic { position: relative; width: 100%; aspect-ratio: 420 / 330; overflow: hidden; background: #000; border-radius: 8px; }
+.outside-utic iframe { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
+#outside-replay { margin-top: 8px; }
+.outside-preview--near .outside-video { display: none; }
+.outside-preview--near .outside-preview-name { padding: 14px 0; text-align: center; font-size: 12px; color: var(--text); background: var(--bg3); border-radius: 8px; }

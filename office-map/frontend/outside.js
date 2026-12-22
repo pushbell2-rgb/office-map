@@ -1,7 +1,11 @@
 // ── 바깥 구경 (출퇴근 교통길) ────────────────────────────────
-// 국가교통정보센터 도로 CCTV(HLS). 우측 패널 하단에는 접속 시점의 화면 한 장만 캡처해 두고,
-// 누르면 팝업에서 서울숲 기준 가까운 도로·지점을 골라 본다. 팝업을 보는 동안에는
+// 사내망: 서울숲 주변 교차로 CCTV(UTIC 영상 페이지를 iframe 으로), 대표는 한양대.
+//         고속도로·국도(국가교통정보센터, HLS)는 보조 탭
+// 사외망: 고속도로·국도만. 우측 패널 하단에는 접속 시점의 화면 한 장을 캡처해 둔다
+// 팝업을 보는 동안에는
 // body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
+import { NEAR_CAMERAS } from './outside-cameras.js';
+
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
 const MAX_KM = 20;          // 서울숲에서 이 거리 안의 지점만
@@ -11,7 +15,18 @@ const RETRY_DELAY = 30 * 1000;
 const CAPTURE_TIMEOUT = 15 * 1000;
 const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
 
+const UTIC_PLAYER = 'https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp';
+const UTIC_WIDTH = 420; // 영상 페이지를 이 크기로 띄운 뒤 팝업 폭에 맞춰 확대·축소
+
 let listCache = { at: 0, promise: null };
+let configPromise = null;
+
+function getConfig() {
+  configPromise ||= fetch('/api/outside')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(e => { configPromise = null; throw e; });
+  return configPromise;
+}
 
 // 도로별로 묶은 목록. 도로는 가장 가까운 지점 순, 지점도 가까운 순
 function getRoads() {
@@ -24,9 +39,7 @@ function getRoads() {
 }
 
 async function fetchRoads() {
-  const config = await fetch('/api/outside');
-  if (!config.ok) throw new Error(config.status);
-  const { apiKey } = await config.json();
+  const { apiKey } = await getConfig();
 
   // ex: 고속도로, its: 국도
   const results = await Promise.allSettled(['ex', 'its'].map(async type => {
@@ -116,6 +129,11 @@ export function initOutside() {
   const spotsEl = document.getElementById('outside-spots');
   const status  = document.getElementById('outside-status');
 
+  const sourceEl = document.getElementById('outside-sources');
+  const uticBox  = document.getElementById('outside-utic');
+  const replay   = document.getElementById('outside-replay');
+  const credit   = document.getElementById('outside-credit');
+
   const preview       = document.getElementById('outside-preview');
   const previewCanvas = document.getElementById('outside-preview-canvas');
   const previewName   = document.getElementById('outside-preview-name');
@@ -158,12 +176,48 @@ export function initOutside() {
     player.play(camera.url);
   }
 
-  async function open() {
-    modal.hidden = false;
+  // UTIC 영상 페이지. sandbox 에 allow-modals 를 빼서 페이지의 alert 는 막는다
+  function fitUtic() {
+    const frame = uticBox.firstElementChild;
+    if (frame) frame.style.transform = `scale(${uticBox.clientWidth / UTIC_WIDTH})`;
+  }
+
+  function showNear(camera, key) {
+    current = camera;
+    const frame = document.createElement('iframe');
+    frame.title = `${camera.name} CCTV`;
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.src = `${UTIC_PLAYER}?${new URLSearchParams({
+      key, cctvid: camera.cctvid, cctvName: encodeURIComponent(camera.name), kind: 'Seoul',
+      cctvip: '', cctvch: camera.ch, id: camera.id, cctvpasswd: '', cctvport: '',
+    })}`;
+    uticBox.replaceChildren(frame);
+    fitUtic();
+    status.textContent = 'UTIC 영상은 한 번에 60초씩 제공돼요';
+    replay.onclick = () => showNear(camera, key);
+  }
+
+  function setMode(near) {
+    clearTimeout(retryTimer);
+    player.stop();
+    uticBox.replaceChildren();
+    spotsEl.innerHTML = roadsEl.innerHTML = '';
+    uticBox.hidden = replay.hidden = !near;
+    roadsEl.hidden = video.hidden = near;
+    credit.textContent = near
+      ? '거리는 서울숲 기준 · 출처: 경찰청 도시교통정보센터(UTIC) · 서울교통정보센터'
+      : '고속도로·국도 CCTV · 거리는 서울숲 기준 · 출처: 국가교통정보센터';
+  }
+
+  function showNearList(key) {
+    opened++;
+    setMode(true);
+    chips(spotsEl, NEAR_CAMERAS, c => `${c.name} · ${c.km.toFixed(1)}km`, c => showNear(c, key));
+  }
+
+  async function showHighway() {
     const mine = ++opened;
-    document.body.classList.add('outside-viewing');
-    stopCapture();
-    roadsEl.innerHTML = spotsEl.innerHTML = '';
+    setMode(false);
     status.textContent = '도로 목록 불러오는 중…';
     try {
       const roads = await getRoads();
@@ -175,11 +229,35 @@ export function initOutside() {
     }
   }
 
+  async function open() {
+    modal.hidden = false;
+    const mine = ++opened;
+    document.body.classList.add('outside-viewing');
+    stopCapture();
+    sourceEl.innerHTML = '';
+    setMode(false);
+    status.textContent = '불러오는 중…';
+    try {
+      const { apiKey, uticKey } = await getConfig();
+      if (mine !== opened) return;
+      sourceEl.hidden = !(uticKey && apiKey); // 사내망에서만 두 가지 중 선택
+      if (!uticKey) return showHighway();
+      if (!apiKey) return showNearList(uticKey);
+      chips(sourceEl, [
+        { label: '서울숲 주변', show: () => showNearList(uticKey) },
+        { label: '고속도로·국도', show: showHighway },
+      ], x => x.label, x => x.show());
+    } catch (e) {
+      if (mine === opened) fail();
+    }
+  }
+
   function close() {
     opened++;
     modal.hidden = true;
     clearTimeout(retryTimer);
     player.stop();
+    uticBox.replaceChildren();
     document.body.classList.remove('outside-viewing');
     capture();
   }
@@ -219,6 +297,16 @@ export function initOutside() {
     clearTimeout(timer);
     const mine = ++captureRun;
     try {
+      // 사내망: UTIC 영상은 다른 사이트 화면이라 캡처할 수 없어 안내 카드만 보여준다
+      if ((await getConfig()).uticKey) {
+        if (mine !== captureRun) return;
+        const [rep] = NEAR_CAMERAS;
+        captured = true;
+        capturing = false;
+        preview.classList.add('outside-preview--near');
+        previewName.textContent = `▶ ${rep.name} 앞 · ${rep.km.toFixed(1)}km · 눌러서 실시간 보기`;
+        return;
+      }
       const [camera] = (await getRoads())[0].cameras;
       if (mine !== captureRun) return;
       label = `${camera.road} ${camera.spot} · ${camera.km.toFixed(1)}km`;
@@ -246,7 +334,7 @@ export function initOutside() {
   document.getElementById('outside-close').addEventListener('click', close);
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
-  window.addEventListener('resize', capture);
+  window.addEventListener('resize', () => { capture(); fitUtic(); });
 
   capture();
 }

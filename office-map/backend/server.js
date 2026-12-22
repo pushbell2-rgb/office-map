@@ -185,13 +185,21 @@ app.get('/api/fortune-log', (req, res) => {
   res.json({ count: fortuneLog.length, daily, logs: fortuneLog });
 });
 
-// ── 지금 바깥 (도로 CCTV) ────────────────────────────────────
-// 국가교통정보센터 OpenAPI 는 Render(해외)에서 호출하면 타임아웃이라 브라우저가 직접 조회한다.
-// 서버는 환경변수 ITS_API_KEY 만 전달 (영상 주소에도 키가 들어 있어 어차피 브라우저에 보임)
+// ── 바깥 구경 (도로 CCTV) ────────────────────────────────────
+// ITS(고속도로·국도): Render(해외)에서 호출하면 타임아웃이라 브라우저가 직접 조회 → 키를 전달
+// UTIC(서울 교차로): 등록한 IP 대역에서만 쓰는 조건이라, 접속 IP 가 UTIC_IP_PREFIX 로 시작할 때만 키 전달
+function isOfficeRequest(req) {
+  const forwarded = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'];
+  if (!forwarded) return /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || ''); // 로컬 개발
+  const prefix = process.env.UTIC_IP_PREFIX; // 예: 203.0.113.
+  return !!prefix && String(forwarded).split(',')[0].trim().startsWith(prefix);
+}
+
 app.get('/api/outside', (req, res) => {
-  const apiKey = process.env.ITS_API_KEY;
-  if (!apiKey) return res.status(503).json({ error: 'unavailable' });
-  res.json({ apiKey });
+  const apiKey = process.env.ITS_API_KEY || null;
+  const uticKey = (isOfficeRequest(req) && process.env.UTIC_API_KEY) || null;
+  if (!apiKey && !uticKey) return res.status(503).json({ error: 'unavailable' });
+  res.set('Cache-Control', 'no-store').json({ apiKey, uticKey });
 });
 
 const users = new Map();
