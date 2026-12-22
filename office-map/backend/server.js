@@ -199,7 +199,8 @@ app.get('/api/outside', (req, res) => {
   const apiKey = process.env.ITS_API_KEY || null;
   const uticKey = (isOfficeRequest(req) && process.env.UTIC_API_KEY) || null;
   if (!apiKey && !uticKey) return res.status(503).json({ error: 'unavailable' });
-  res.set('Cache-Control', 'no-store').json({ apiKey, uticKey });
+  // office·uticReady 는 사내망 영상이 안 나올 때 원인(IP 불일치 / 환경변수 누락) 확인용
+  res.set('Cache-Control', 'no-store').json({ apiKey, uticKey, office: isOfficeRequest(req), uticReady: !!process.env.UTIC_API_KEY });
 });
 
 const users = new Map();
