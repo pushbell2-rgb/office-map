@@ -1,6 +1,29 @@
 // ── 지금 바깥 ────────────────────────────────────────────────
-// /api/outside 가 주는 도로 CCTV(HLS)를 모달에서 재생. hls.js 는 처음 열 때만 로드
+// 국가교통정보센터 도로 CCTV(HLS)를 모달에서 재생. hls.js 는 처음 열 때만 로드
+// 고속도로·국도만 제공되어 서울숲에서 가까운 순으로 3곳을 보여준다
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+
+const OFFICE = { lat: 37.5444, lon: 127.0374 };
+
+// 영상 주소는 120분 뒤 만료되므로 열 때마다 새로 조회한다
+async function fetchCameras() {
+  const config = await fetch('/api/outside');
+  if (!config.ok) throw new Error(config.status);
+  const { apiKey } = await config.json();
+  const params = new URLSearchParams({
+    apiKey, type: 'ex', cctvType: '4', getType: 'json',
+    minX: '126.95', maxX: '127.15', minY: '37.45', maxY: '37.62',
+  });
+  const r = await fetch(`https://openapi.its.go.kr:9443/cctvInfo?${params}`, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(r.status);
+  const rows = (await r.json()).response?.data || [];
+  if (!rows.length) throw new Error('CCTV 0건');
+  const km = c => Math.hypot((c.coordy - OFFICE.lat) * 111, (c.coordx - OFFICE.lon) * 88.2);
+  return rows
+    .map(c => ({ name: c.cctvname.trim(), url: c.cctvurl, km: Math.round(km(c) * 10) / 10 }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 3);
+}
 
 let hlsLoading = null;
 function loadHls() {
@@ -61,9 +84,7 @@ export function initOutside() {
     tabs.innerHTML = '';
     status.textContent = '영상 불러오는 중…';
     try {
-      const r = await fetch('/api/outside');
-      if (!r.ok) throw new Error(r.status);
-      const { cameras } = await r.json();
+      const cameras = await fetchCameras();
       if (mine !== session) return;
       const buttons = cameras.map(c => {
         const b = document.createElement('button');

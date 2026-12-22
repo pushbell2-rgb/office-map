@@ -186,42 +186,12 @@ app.get('/api/fortune-log', (req, res) => {
 });
 
 // ── 지금 바깥 (도로 CCTV) ────────────────────────────────────
-// 국가교통정보센터 OpenAPI. 고속도로·국도만 제공되어 서울숲에서 가까운 경부선 등을 보여준다.
-// 영상 주소는 120분 뒤 만료되므로 서버가 받아 10분만 캐시. 키는 환경변수 ITS_API_KEY
-const ITS_API_KEY = process.env.ITS_API_KEY;
-const OFFICE = { lat: 37.5444, lon: 127.0374 };
-const CCTV_TTL = 10 * 60 * 1000;
-let cctvCache = { at: 0, list: [] };
-
-async function fetchCctvList() {
-  const params = new URLSearchParams({
-    apiKey: ITS_API_KEY, type: 'ex', cctvType: '4', getType: 'json',
-    minX: '126.95', maxX: '127.15', minY: '37.45', maxY: '37.62',
-  });
-  const r = await fetch(`https://openapi.its.go.kr:9443/cctvInfo?${params}`, { signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const rows = (await r.json()).response?.data || [];
-  const km = c => Math.hypot((c.coordy - OFFICE.lat) * 111, (c.coordx - OFFICE.lon) * 88.2);
-  return rows
-    .map(c => ({ name: c.cctvname.trim(), url: c.cctvurl, km: Math.round(km(c) * 10) / 10 }))
-    .sort((a, b) => a.km - b.km)
-    .slice(0, 3);
-}
-
-app.get('/api/outside', async (req, res) => {
-  if (!ITS_API_KEY) return res.status(503).json({ error: 'unavailable' });
-  try {
-    if (Date.now() - cctvCache.at > CCTV_TTL) {
-      const list = await fetchCctvList();
-      if (!list.length) throw new Error('CCTV 0건');
-      cctvCache = { at: Date.now(), list };
-    }
-    res.json({ cameras: cctvCache.list });
-  } catch (e) {
-    const code = e.cause?.code || e.name; // 원인 구분용 (타임아웃·인증서·차단). 키는 포함되지 않음
-    console.error('[바깥] CCTV 조회 실패:', e.message, code);
-    res.status(502).json({ error: 'fetch failed', code });
-  }
+// 국가교통정보센터 OpenAPI 는 Render(해외)에서 호출하면 타임아웃이라 브라우저가 직접 조회한다.
+// 서버는 환경변수 ITS_API_KEY 만 전달 (영상 주소에도 키가 들어 있어 어차피 브라우저에 보임)
+app.get('/api/outside', (req, res) => {
+  const apiKey = process.env.ITS_API_KEY;
+  if (!apiKey) return res.status(503).json({ error: 'unavailable' });
+  res.json({ apiKey });
 });
 
 const users = new Map();
