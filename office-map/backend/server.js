@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
+const { stillPath } = require('./still');
 
 const app = express();
 const server = http.createServer(app);
@@ -203,10 +204,10 @@ app.get('/api/outside', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ apiKey, uticKey, office: isOfficeRequest(req), uticReady: !!process.env.UTIC_API_KEY });
 });
 
-// 메인 화면에 고정으로 보여주는 한양대 교차로 정지 이미지 (UTIC 영상 화면 캡처). 영상과 같이 사내 IP 에만 제공
+// 메인 화면의 한양대 교차로 정지 이미지 (UTIC 영상 화면 캡처, 시간대별). 영상과 같이 사내 IP 에만 제공
 app.get('/api/outside/still', (req, res) => {
   if (!isOfficeRequest(req)) return res.status(403).end();
-  res.sendFile(path.join(__dirname, 'assets/hanyang-still.jpg'));
+  res.set('Cache-Control', 'no-store').sendFile(stillPath());
 });
 
 const users = new Map();

@@ -331,6 +331,12 @@ export function initOutside() {
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
   window.addEventListener('resize', () => { capture(); fitUtic(); });
+  // 켜 둔 화면도 시간대가 바뀌면 정지 이미지를 새로 받는다 (사내망 이미지에만 해당)
+  setInterval(() => {
+    if (!preview.classList.contains('outside-preview--near') || document.hidden) return;
+    captured = false;
+    capture();
+  }, 10 * 60 * 1000);
   preview.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
 
   capture();

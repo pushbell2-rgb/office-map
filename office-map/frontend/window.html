@@ -9,6 +9,8 @@
     html, body { height: 100%; overflow: hidden; background: #000; color: #fff; font-family: 'Pretendard', system-ui, sans-serif; }
     #grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 2px; width: 100vw; height: 100dvh; }
     @media (orientation: portrait) { #grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); } }
+    #grid.grid--4 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+    .cell[hidden] { display: none; }
     .cell { position: relative; overflow: hidden; background: #0b1120; }
     .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
     .label { position: absolute; left: 8px; top: 8px; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.65); font-size: 13px; font-weight: 700; }
@@ -36,6 +38,7 @@
   </div>
   <div class="bar">
     <span>출처: 경찰청 UTIC · 서울교통정보센터</span>
+    <button id="layout">2×2 보기</button>
     <button id="fit">전체 화면 보기</button>
     <button id="full">⛶ 전체화면</button>
   </div>
