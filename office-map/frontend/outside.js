@@ -1,13 +1,14 @@
 // ── 바깥 구경 (출퇴근 교통길) ────────────────────────────────
-// 국가교통정보센터 도로 CCTV(HLS). 우측 패널 하단에 대표 화면을 계속 재생하고,
-// 누르면 팝업에서 서울숲 기준 가까운 도로·지점을 골라 본다. hls.js 는 처음 재생할 때만 로드
+// 국가교통정보센터 도로 CCTV(HLS). 우측 패널 하단에는 접속 시점의 화면 한 장만 캡처해 두고,
+// 누르면 팝업에서 서울숲 기준 가까운 도로·지점을 골라 본다. 팝업을 보는 동안에는
+// body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
 const MAX_KM = 20;          // 서울숲에서 이 거리 안의 지점만
 const MAX_PER_ROAD = 8;
 const LIST_TTL = 5 * 60 * 1000;
-const PREVIEW_REFRESH = 60 * 60 * 1000; // 영상 주소는 120분 뒤 만료
 const RETRY_DELAY = 30 * 1000;
+const CAPTURE_TIMEOUT = 15 * 1000;
 const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
 
 let listCache = { at: 0, promise: null };
@@ -116,7 +117,7 @@ export function initOutside() {
   const status  = document.getElementById('outside-status');
 
   const preview       = document.getElementById('outside-preview');
-  const previewVideo  = document.getElementById('outside-preview-video');
+  const previewCanvas = document.getElementById('outside-preview-canvas');
   const previewName   = document.getElementById('outside-preview-name');
 
   // ── 팝업 ──
@@ -160,7 +161,8 @@ export function initOutside() {
   async function open() {
     modal.hidden = false;
     const mine = ++opened;
-    syncPreview(); // 팝업이 열려 있는 동안 미리보기는 정지
+    document.body.classList.add('outside-viewing');
+    stopCapture();
     roadsEl.innerHTML = spotsEl.innerHTML = '';
     status.textContent = '도로 목록 불러오는 중…';
     try {
@@ -178,51 +180,65 @@ export function initOutside() {
     modal.hidden = true;
     clearTimeout(retryTimer);
     player.stop();
-    syncPreview();
+    document.body.classList.remove('outside-viewing');
+    capture();
   }
 
-  // ── 우측 패널 하단 미리보기 (대표 = 서울숲에서 가장 가까운 지점) ──
-  let previewOn = false;
-  let previewRun = 0;
+  // ── 우측 패널 하단 미리보기: 대표(서울숲에서 가장 가까운 지점) 화면 한 장 ──
+  // 화면에 없는 <video> 로 첫 프레임만 받아 canvas 에 옮기고 바로 끊는다
+  const grabber = document.createElement('video');
+  grabber.muted = true;
+  grabber.playsInline = true;
+  let captured = false;
+  let capturing = false;
+  let captureRun = 0;
+  let fails = 0;
   let timer = null;
-  let previewFails = 0;
-  const previewPlayer = createPlayer(previewVideo, () => restartPreview(previewFails++ ? RETRY_DELAY : FIRST_RETRY_DELAY));
-  previewVideo.addEventListener('playing', () => { previewFails = 0; });
+  let label = '';
 
-  async function startPreview() {
-    const mine = ++previewRun;
+  const grabPlayer = createPlayer(grabber, () => retryCapture());
+
+  function stopCapture() {
+    captureRun++;
+    capturing = false;
     clearTimeout(timer);
+    grabPlayer.stop();
+  }
+
+  function retryCapture() {
+    stopCapture();
+    previewName.textContent = '화면을 다시 가져오는 중…';
+    listCache.promise = null;
+    timer = setTimeout(capture, fails++ ? RETRY_DELAY : FIRST_RETRY_DELAY);
+  }
+
+  // 패널이 보일 때 한 번만 (모바일은 패널이 숨겨져 있어 받지 않음)
+  async function capture() {
+    if (captured || capturing || !modal.hidden || preview.offsetParent === null) return;
+    capturing = true;
+    clearTimeout(timer);
+    const mine = ++captureRun;
     try {
       const [camera] = (await getRoads())[0].cameras;
-      if (mine !== previewRun) return;
-      previewName.textContent = `${camera.road} ${camera.spot} · ${camera.km.toFixed(1)}km`;
-      previewPlayer.play(camera.url);
-      timer = setTimeout(startPreview, PREVIEW_REFRESH);
+      if (mine !== captureRun) return;
+      label = `${camera.road} ${camera.spot} · ${camera.km.toFixed(1)}km`;
+      grabPlayer.play(camera.url);
+      timer = setTimeout(retryCapture, CAPTURE_TIMEOUT); // 오류 없이 멈춰 있는 경우
     } catch (e) {
-      if (mine === previewRun) restartPreview(RETRY_DELAY);
+      if (mine === captureRun) retryCapture();
     }
   }
 
-  function restartPreview(delay) {
-    previewName.textContent = '영상을 다시 연결하는 중…';
-    clearTimeout(timer);
-    listCache.promise = null;
-    timer = setTimeout(startPreview, delay);
-  }
-
-  // 패널이 보이고, 탭이 앞에 있고, 팝업이 닫혀 있을 때만 재생 (모바일은 패널이 숨겨져 받지 않음)
-  function syncPreview() {
-    const want = preview.offsetParent !== null && !document.hidden && modal.hidden;
-    if (want === previewOn) return;
-    previewOn = want;
-    if (want) {
-      startPreview();
-    } else {
-      previewRun++;
-      clearTimeout(timer);
-      previewPlayer.stop();
-    }
-  }
+  grabber.addEventListener('loadeddata', () => {
+    if (!capturing) return;
+    previewCanvas.width = grabber.videoWidth;
+    previewCanvas.height = grabber.videoHeight;
+    previewCanvas.getContext('2d').drawImage(grabber, 0, 0);
+    captured = true;
+    const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    previewName.textContent = `${label} · ${time} 화면 · 눌러서 실시간 보기`;
+    stopCapture();
+  });
 
   video.addEventListener('playing', () => { status.textContent = '● 실시간'; });
   document.getElementById('outside-btn').addEventListener('click', open);
@@ -230,8 +246,7 @@ export function initOutside() {
   document.getElementById('outside-close').addEventListener('click', close);
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
-  document.addEventListener('visibilitychange', syncPreview);
-  window.addEventListener('resize', syncPreview);
+  window.addEventListener('resize', capture);
 
-  syncPreview();
+  capture();
 }

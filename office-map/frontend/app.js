@@ -2284,6 +2284,7 @@ scene.add(debugGridZ);
 // ── 애니메이션 루프 ───────────────────────────────────────────
 function animate() {
   requestAnimationFrame(animate);
+  if (document.body.classList.contains('outside-viewing')) return; // CCTV 시청 중에는 3D 렌더링 정지
   const t = clock.getElapsedTime();
 
   // 입구 방향 쉐브론 슬라이딩
