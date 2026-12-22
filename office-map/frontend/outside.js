@@ -1,28 +1,64 @@
-// ── 지금 바깥 ────────────────────────────────────────────────
-// 국가교통정보센터 도로 CCTV(HLS)를 모달에서 재생. hls.js 는 처음 열 때만 로드
-// 고속도로·국도만 제공되어 서울숲에서 가까운 순으로 3곳을 보여준다
+// ── 바깥 구경 (출퇴근 교통길) ────────────────────────────────
+// 국가교통정보센터 도로 CCTV(HLS). 우측 패널 하단에 대표 화면을 계속 재생하고,
+// 누르면 팝업에서 서울숲 기준 가까운 도로·지점을 골라 본다. hls.js 는 처음 재생할 때만 로드
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
-
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
+const MAX_KM = 20;          // 서울숲에서 이 거리 안의 지점만
+const MAX_PER_ROAD = 8;
+const LIST_TTL = 5 * 60 * 1000;
+const PREVIEW_REFRESH = 60 * 60 * 1000; // 영상 주소는 120분 뒤 만료
+const RETRY_DELAY = 30 * 1000;
+const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
 
-// 영상 주소는 120분 뒤 만료되므로 열 때마다 새로 조회한다
-async function fetchCameras() {
+let listCache = { at: 0, promise: null };
+
+// 도로별로 묶은 목록. 도로는 가장 가까운 지점 순, 지점도 가까운 순
+function getRoads() {
+  if (!listCache.promise || Date.now() - listCache.at > LIST_TTL) {
+    const promise = fetchRoads();
+    listCache = { at: Date.now(), promise };
+    promise.catch(() => { listCache.promise = null; });
+  }
+  return listCache.promise;
+}
+
+async function fetchRoads() {
   const config = await fetch('/api/outside');
   if (!config.ok) throw new Error(config.status);
   const { apiKey } = await config.json();
-  const params = new URLSearchParams({
-    apiKey, type: 'ex', cctvType: '4', getType: 'json',
-    minX: '126.95', maxX: '127.15', minY: '37.45', maxY: '37.62',
-  });
-  const r = await fetch(`https://openapi.its.go.kr:9443/cctvInfo?${params}`, { signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error(r.status);
-  const rows = (await r.json()).response?.data || [];
-  if (!rows.length) throw new Error('CCTV 0건');
-  const km = c => Math.hypot((c.coordy - OFFICE.lat) * 111, (c.coordx - OFFICE.lon) * 88.2);
-  return rows
-    .map(c => ({ name: c.cctvname.trim(), url: c.cctvurl, km: Math.round(km(c) * 10) / 10 }))
-    .sort((a, b) => a.km - b.km)
-    .slice(0, 3);
+
+  // ex: 고속도로, its: 국도
+  const results = await Promise.allSettled(['ex', 'its'].map(async type => {
+    const params = new URLSearchParams({
+      apiKey, type, cctvType: '4', getType: 'json',
+      minX: '126.80', maxX: '127.30', minY: '37.35', maxY: '37.75',
+    });
+    const r = await fetch(`https://openapi.its.go.kr:9443/cctvInfo?${params}`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(r.status);
+    return (await r.json()).response?.data || [];
+  }));
+
+  const cameras = results
+    .flatMap(r => r.status === 'fulfilled' ? r.value : [])
+    .map(c => {
+      const [, road = '기타', spot] = c.cctvname.trim().match(/^(?:\[(.+?)\])?\s*(.*)$/);
+      return {
+        road: road.replace(/\s/g, '').replace(/^국도(\d+)$/, '국도$1호선'),
+        spot: spot || road,
+        url: c.cctvurl,
+        km: Math.hypot((c.coordy - OFFICE.lat) * 111, (c.coordx - OFFICE.lon) * 88.2),
+      };
+    })
+    .filter(c => c.km <= MAX_KM && !c.spot.includes('터널')) // 터널 안은 바깥이 안 보임
+    .sort((a, b) => a.km - b.km);
+
+  const roads = new Map();
+  for (const c of cameras) {
+    if (!roads.has(c.road)) roads.set(c.road, []);
+    if (roads.get(c.road).length < MAX_PER_ROAD) roads.get(c.road).push(c);
+  }
+  if (!roads.size) throw new Error('CCTV 0건');
+  return [...roads].map(([name, list]) => ({ name, cameras: list }));
 }
 
 let hlsLoading = null;
@@ -37,14 +73,10 @@ function loadHls() {
   return hlsLoading;
 }
 
-export function initOutside() {
-  const modal  = document.getElementById('outside-modal');
-  const video  = document.getElementById('outside-video');
-  const tabs   = document.getElementById('outside-tabs');
-  const status = document.getElementById('outside-status');
-
+// <video> 하나를 맡는 재생기
+function createPlayer(video, onFail) {
   let hls = null;
-  let session = 0; // 닫거나 다른 카메라를 고르면 이전 요청은 버린다
+  let session = 0; // 멈추거나 다른 영상을 고르면 이전 요청은 버린다
 
   function stop() {
     session++;
@@ -53,62 +85,153 @@ export function initOutside() {
     video.load();
   }
 
-  const fail = () => { status.textContent = '영상을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'; };
-
-  async function play(camera, button) {
+  async function play(url) {
     stop();
     const mine = session;
-    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('is-active', b === button));
-    status.textContent = '영상 불러오는 중…';
-
     // hls.js 우선, 지원하지 않는 브라우저(구형 iOS)는 <video> 기본 재생
     const Hls = await loadHls().catch(() => null);
     if (mine !== session) return;
     if (Hls?.isSupported()) {
       hls = new Hls();
-      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail(); });
-      hls.loadSource(camera.url);
+      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) onFail(); });
+      hls.loadSource(url);
       hls.attachMedia(video);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = camera.url;
+      video.src = url;
     } else {
-      return fail();
+      return onFail();
     }
     video.play().catch(() => {});
   }
 
+  video.addEventListener('error', () => { if (video.getAttribute('src')) onFail(); });
+  return { play, stop };
+}
+
+export function initOutside() {
+  const modal   = document.getElementById('outside-modal');
+  const video   = document.getElementById('outside-video');
+  const roadsEl = document.getElementById('outside-roads');
+  const spotsEl = document.getElementById('outside-spots');
+  const status  = document.getElementById('outside-status');
+
+  const preview       = document.getElementById('outside-preview');
+  const previewVideo  = document.getElementById('outside-preview-video');
+  const previewName   = document.getElementById('outside-preview-name');
+
+  // ── 팝업 ──
+  let opened = 0; // 닫은 뒤 도착한 목록 응답은 무시
+  const fail = () => { status.textContent = '영상을 불러오지 못했어요. 다른 지점을 고르거나 잠시 후 다시 열어 주세요.'; };
+  let current = null;  // 팝업에서 보는 지점
+  let retried = false;
+  let retryTimer = null;
+  const player = createPlayer(video, () => {
+    if (retried) return fail();
+    retried = true;
+    status.textContent = '다시 연결하는 중…';
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => player.play(current.url), FIRST_RETRY_DELAY);
+  });
+
+  function chips(container, items, label, onPick) {
+    container.innerHTML = '';
+    const buttons = items.map(item => {
+      const b = document.createElement('button');
+      b.className = 'outside-tab';
+      b.textContent = label(item);
+      b.addEventListener('click', () => {
+        buttons.forEach(x => x.classList.toggle('is-active', x === b));
+        onPick(item);
+      });
+      container.appendChild(b);
+      return b;
+    });
+    buttons[0].click();
+  }
+
+  function showCamera(camera) {
+    clearTimeout(retryTimer);
+    current = camera;
+    retried = false;
+    status.textContent = '영상 불러오는 중…';
+    player.play(camera.url);
+  }
+
   async function open() {
     modal.hidden = false;
-    stop();
-    const mine = session;
-    tabs.innerHTML = '';
-    status.textContent = '영상 불러오는 중…';
+    const mine = ++opened;
+    syncPreview(); // 팝업이 열려 있는 동안 미리보기는 정지
+    roadsEl.innerHTML = spotsEl.innerHTML = '';
+    status.textContent = '도로 목록 불러오는 중…';
     try {
-      const cameras = await fetchCameras();
-      if (mine !== session) return;
-      const buttons = cameras.map(c => {
-        const b = document.createElement('button');
-        b.className = 'outside-tab';
-        b.textContent = `${c.name} · ${c.km}km`;
-        b.addEventListener('click', () => play(c, b));
-        tabs.appendChild(b);
-        return b;
-      });
-      play(cameras[0], buttons[0]);
+      const roads = await getRoads();
+      if (mine !== opened) return;
+      chips(roadsEl, roads, r => r.name, road =>
+        chips(spotsEl, road.cameras, c => `${c.spot} · ${c.km.toFixed(1)}km`, showCamera));
     } catch (e) {
-      if (mine === session) fail();
+      if (mine === opened) fail();
     }
   }
 
   function close() {
+    opened++;
     modal.hidden = true;
-    stop();
+    clearTimeout(retryTimer);
+    player.stop();
+    syncPreview();
+  }
+
+  // ── 우측 패널 하단 미리보기 (대표 = 서울숲에서 가장 가까운 지점) ──
+  let previewOn = false;
+  let previewRun = 0;
+  let timer = null;
+  let previewFails = 0;
+  const previewPlayer = createPlayer(previewVideo, () => restartPreview(previewFails++ ? RETRY_DELAY : FIRST_RETRY_DELAY));
+  previewVideo.addEventListener('playing', () => { previewFails = 0; });
+
+  async function startPreview() {
+    const mine = ++previewRun;
+    clearTimeout(timer);
+    try {
+      const [camera] = (await getRoads())[0].cameras;
+      if (mine !== previewRun) return;
+      previewName.textContent = `${camera.road} ${camera.spot} · ${camera.km.toFixed(1)}km`;
+      previewPlayer.play(camera.url);
+      timer = setTimeout(startPreview, PREVIEW_REFRESH);
+    } catch (e) {
+      if (mine === previewRun) restartPreview(RETRY_DELAY);
+    }
+  }
+
+  function restartPreview(delay) {
+    previewName.textContent = '영상을 다시 연결하는 중…';
+    clearTimeout(timer);
+    listCache.promise = null;
+    timer = setTimeout(startPreview, delay);
+  }
+
+  // 패널이 보이고, 탭이 앞에 있고, 팝업이 닫혀 있을 때만 재생 (모바일은 패널이 숨겨져 받지 않음)
+  function syncPreview() {
+    const want = preview.offsetParent !== null && !document.hidden && modal.hidden;
+    if (want === previewOn) return;
+    previewOn = want;
+    if (want) {
+      startPreview();
+    } else {
+      previewRun++;
+      clearTimeout(timer);
+      previewPlayer.stop();
+    }
   }
 
   video.addEventListener('playing', () => { status.textContent = '● 실시간'; });
-  video.addEventListener('error', () => { if (video.getAttribute('src')) fail(); });
   document.getElementById('outside-btn').addEventListener('click', open);
+  preview.addEventListener('click', open);
   document.getElementById('outside-close').addEventListener('click', close);
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
+  document.addEventListener('visibilitychange', syncPreview);
+  window.addEventListener('resize', syncPreview);
+
+  syncPreview();
 }
