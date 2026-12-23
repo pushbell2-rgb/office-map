@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>창문 연구 — 영상 교체 실험</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: #000; color: #fff; font-family: 'Pretendard', system-ui, sans-serif; }
+    #pane { position: fixed; inset: 0; overflow: hidden; }
+    .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
+    .hud { position: fixed; left: 8px; top: 8px; z-index: 1; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.72); font-size: 12px; line-height: 1.7; }
+    #stats { white-space: pre-line; }
+    select { margin-top: 6px; font: inherit; }
+  </style>
+</head>
+<body>
+  <div id="pane"></div>
+  <div class="hud">
+    <div id="stats">불러오는 중…</div>
+    <select id="camera" aria-label="볼 곳 선택"></select>
+    <div>출처: 경찰청 UTIC · 서울교통정보센터</div>
+  </div>
+  <script type="module" src="window2.js"></script>
+</body>
+</html>

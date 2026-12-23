@@ -43,7 +43,7 @@ export function mountUticFrame(box, camera, key, fill = false) {
 }
 
 // sandbox 에 allow-modals 를 빼서 페이지의 alert 는 막는다
-function createUticFrame(camera, key) {
+export function createUticFrame(camera, key) {
   const frame = document.createElement('iframe');
   frame.className = 'utic-frame';
   frame.title = `${camera.name} CCTV`;
