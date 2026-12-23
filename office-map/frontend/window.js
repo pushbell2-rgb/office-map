@@ -1,9 +1,8 @@
 // ── 창문 모드 ────────────────────────────────────────────────
 // 오피스맵 없이 서울숲 주변 CCTV 한 곳을 창문처럼 본다 (사내망 전용)
-// 여러 곳 동시 재생은 UTIC 요청과 송출 PC 부담이 커서 한 곳만 재생한다
+// 여러 곳 동시 재생은 UTIC 요청이 많아져 한 곳만 재생한다
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
-import { initCastHost } from './cast-host.js';
 
 // 선택 상자를 방향키로 빠르게 넘겨도 영상 페이지를 연달아 열지 않게 잠깐 기다린다
 const SWITCH_DELAY = 700;
@@ -20,7 +19,9 @@ select.value = '0';
 let key = null;
 let player = null;
 let timer = null;
-let casting = false;
+// 가로 화면은 창틀 안을 꽉 채우고(가장자리가 조금 잘림), 세로 화면은 너무 많이 잘려서 전체를 보여준다
+const isWide = () => pane.clientWidth > pane.clientHeight;
+let fill = isWide();
 
 // 탭이 뒤로 가면 끊고, 돌아오면 다시 연다
 function stop() {
@@ -30,18 +31,18 @@ function stop() {
 }
 function start(delay = 0) {
   stop();
-  if (!key || (document.hidden && !casting)) return;
+  if (!key || document.hidden) return;
   timer = setTimeout(() => {
-    player = mountUticFrame(pane, NEAR_CAMERAS[select.value], key);
+    player = mountUticFrame(pane, NEAR_CAMERAS[select.value], key, fill);
   }, delay);
 }
 
 select.addEventListener('change', () => start(SWITCH_DELAY));
-window.addEventListener('resize', () => fitUticFrame(pane));
-document.addEventListener('visibilitychange', () => {
-  if (casting && player) return; // 송출 중에는 다른 탭을 봐도 계속 재생
-  start();
+window.addEventListener('resize', () => {
+  if (fill !== isWide()) { fill = isWide(); start(); }
+  else fitUticFrame(pane, fill);
 });
+document.addEventListener('visibilitychange', () => start());
 document.getElementById('full').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
@@ -60,7 +61,6 @@ const me = readMe();
 const socket = io();
 const announce = () => { if (key) socket.emit(document.hidden ? 'window-leave' : 'window-enter', me); };
 socket.on('connect', announce);
-initCastHost(socket, document.getElementById('cast'), on => { casting = on; if (!on && document.hidden) start(); });
 document.addEventListener('visibilitychange', announce);
 socket.on('window-viewers', viewers => {
   document.getElementById('viewers').hidden = !viewers.length;
