@@ -13,9 +13,37 @@
     #pane { position: absolute; inset: 0; overflow: hidden; background: #0b1120; }
     /* 유리 반사와 창틀 안쪽 그림자 (클릭은 통과) */
     .glass::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%); box-shadow: inset 0 0 22px rgba(0,0,0,.45); }
+    /* 영상 준비 중이거나 멈춘 장면이 풀렸을 때 영상을 덮는 저장 사진 */
+    #idle { position: absolute; inset: 0; }
+    #idle[hidden], #still[hidden] { display: none; }
+    #still { width: 100%; height: 100%; object-fit: cover; }
+    @media (orientation: portrait) { #still { object-fit: contain; } }
+    /* 마지막 장면 붙잡기: 화면 전환(View Transitions)의 이전 화면을 끝내지 않고 남겨 둔다 */
+    :root { view-transition-name: none; }
+    #pane { view-transition-name: pane; }
+    .viewers { view-transition-name: viewers; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-group(*) { animation: none; }
+    /* 재생 중에는 붙잡은 장면을 숨겨 두고 실시간(new)을 보여주다가, .frozen 이 되면 붙잡은 장면(old)으로 바꾼다 */
+    ::view-transition-old(pane) { animation: hold 1s linear infinite paused; opacity: 0; mix-blend-mode: normal; }
+    ::view-transition-new(pane) { animation: none; opacity: 1; mix-blend-mode: normal; }
+    :root.frozen::view-transition-old(pane) { opacity: 1; }
+    :root.frozen::view-transition-new(pane) { opacity: 0; }
+    ::view-transition-old(viewers) { display: none; }
+    ::view-transition-new(viewers) { animation: none; opacity: 1; mix-blend-mode: normal; }
+    @keyframes hold { to { opacity: 1; } }
+    /* 멈춘 장면 안내. 붙잡은 화면 위에 보여야 해서 함께 전환 대상에 넣는다.
+       display:none 이 되면 붙잡은 장면이 풀리므로 visibility 로 숨긴다 */
+    .notice { position: absolute; left: 14px; top: 14px; max-width: min(46%, 440px); padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,.62); font-size: 12px; line-height: 1.6; visibility: hidden; view-transition-name: notice; }
+    .notice.show { visibility: visible; }
+    .notice b { display: block; font-size: 13px; color: #fde68a; }
+    @media (orientation: portrait) { .notice { top: auto; bottom: 14px; left: 14px; right: 14px; max-width: none; text-align: center; } }
+    ::view-transition-old(notice) { display: none; }
+    ::view-transition-new(notice) { animation: none; opacity: 1; mix-blend-mode: normal; }
     .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
     .sill { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px; margin: clamp(8px, 1.6vw, 22px) calc(-1 * clamp(8px, 1.6vw, 22px)) 0; padding: 10px 64px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: linear-gradient(#d2a671, #9a6a3f); box-shadow: 0 -4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.45); }
     .sill select { max-width: 100%; font: inherit; font-size: 14px; font-weight: 700; color: #3b2a1a; background: #fff6e8; border: 1px solid #7d5231; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+    .sill button:disabled { opacity: .55; cursor: default; }
     .sill button { font: inherit; font-size: 12px; color: #fff6e8; background: #6b4428; border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; }
     .sill span { font-size: 11px; color: #3b2a1a; }
     .sill i { position: absolute; bottom: 62%; font-style: normal; font-size: clamp(22px, 3.4vw, 40px); filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)); pointer-events: none; }
@@ -40,10 +68,18 @@
     <div id="viewer-list"></div>
   </div>
   <div class="window">
-    <div class="glass"><div id="pane"></div></div>
+    <div class="glass"><div id="pane">
+      <div id="idle" hidden>
+        <img id="still" alt="한양대입구 저장 사진" />
+      </div>
+    </div>
+    <div id="notice" class="notice" role="status"><b></b><span></span></div>
+    </div>
     <div class="sill">
       <i class="plant" aria-hidden="true">🪴</i>
       <select id="camera" aria-label="볼 곳 선택"></select>
+      <button id="refresh">▶ 재생</button>
+      <span id="status" aria-live="polite"></span>
       <button id="full">⛶ 전체화면</button>
       <span>출처: 경찰청 UTIC · 서울교통정보센터</span>
       <i class="cup" aria-hidden="true">☕</i>

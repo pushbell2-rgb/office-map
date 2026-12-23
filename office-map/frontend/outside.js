@@ -291,8 +291,10 @@ export function initOutside() {
     clearTimeout(timer);
     const mine = ++captureRun;
     try {
-      // 사내망: UTIC 영상은 캡처할 수 없어 미리 저장해 둔 한양대 이미지를 보여준다
-      if ((await getConfig()).uticKey) {
+      // 사내망: UTIC 영상은 캡처할 수 없어 미리 저장해 둔 한양대 이미지를 보여준다.
+      // UTIC 을 숨겼을 때도 이 이미지는 쓴다 (서버가 사내망에만 준다)
+      const { office, uticKey } = await getConfig();
+      if (office) {
         const image = new Image();
         image.src = '/api/outside/still';
         await image.decode();
@@ -301,7 +303,7 @@ export function initOutside() {
         previewCanvas.height = image.naturalHeight;
         previewCanvas.getContext('2d').drawImage(image, 0, 0);
         preview.classList.add('outside-preview--near');
-        previewName.textContent = `${NEAR_CAMERAS[0].name} 앞 · 저장된 화면 · 눌러서 실시간 보기`;
+        previewName.textContent = `${NEAR_CAMERAS[0].name} 앞 · 저장된 화면 · 눌러서 ${uticKey ? '실시간' : '고속도로'} 보기`;
         captured = true;
         capturing = false;
         return;

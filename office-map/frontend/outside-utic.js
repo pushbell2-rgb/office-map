@@ -8,17 +8,21 @@ const VIDEO = { x: 51, y: 66, w: 320, h: 180 };
 const NEXT_AFTER = 17 * 1000; // 화면에 있는 페이지가 뜬 뒤 다음 페이지를 여는 시점
 const WARMUP = 5 * 1000;      // 페이지가 뜬 뒤 영상이 나오기까지 (실측 1~4초)
 
-export function mountUticFrame(box, camera, key, fill = false) {
+// until: 이 시각에 끊을 예정이면, 곧 버려질 다음 페이지는 열지 않는다
+export function mountUticFrame(box, camera, key, fill = false, until = Infinity, onReady) {
   let timer = null;
+  let readyTimer = null;
   let stopped = false;
   let current = null;
 
   function open() {
+    if (current && Date.now() > until - 2 * WARMUP) return;
     const frame = createUticFrame(camera, key);
     frame.addEventListener('load', () => {
       if (stopped) return;
       if (!current) {
         current = frame;
+        if (onReady) readyTimer = setTimeout(onReady, WARMUP); // 첫 영상이 나올 즈음
         timer = setTimeout(open, NEXT_AFTER);
         return;
       }
@@ -37,6 +41,7 @@ export function mountUticFrame(box, camera, key, fill = false) {
     stop() {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(readyTimer);
       box.querySelectorAll('.utic-frame').forEach(f => f.remove());
     },
   };
