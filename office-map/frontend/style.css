@@ -1319,6 +1319,14 @@ body.outside-viewing *, body.outside-viewing *::before, body.outside-viewing *::
   .window-fab { display: block; }
 }
 .outside-window-link[hidden], .window-card[hidden], .btn-window[hidden] { display: none; }
+/* 팝업의 두 갈래 탭: 진짜 창문(나무색) / 고속도로 상황(도로 표지판 파랑) */
+#outside-sources { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+#outside-sources[hidden] { display: none; }
+.outside-source-tab { font: inherit; cursor: pointer; padding: 10px 8px; border-radius: 12px; color: var(--text); background: var(--bg3); border: 2px solid var(--border); }
+.outside-source-tab b { display: block; font-size: 15px; }
+.outside-source-tab span { display: block; margin-top: 2px; font-size: 11px; opacity: .8; }
+.outside-source-tab--near.is-active { color: #fff; background: #8a5a2e; border-color: #ffd58a; }
+.outside-source-tab--road.is-active { color: #fff; background: #1d4ed8; border-color: #93c5fd; }
 @keyframes window-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,190,90,.65); } 50% { box-shadow: 0 0 0 6px rgba(255,190,90,0); } }
 @media (prefers-reduced-motion: reduce) { .outside-window-link, .window-card, .btn-window { animation: none; } }
 #outside-viewers[hidden] { display: none; }

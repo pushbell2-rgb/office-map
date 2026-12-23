@@ -8,10 +8,6 @@
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
-// false 면 서울숲 주변(UTIC)을 숨기고 사내망에서도 고속도로·국도만 보여준다.
-// 단, 고속도로 목록을 못 받으면(ITS 월 호출 한도 초과 등) 사내망에서는 UTIC 으로 대신 보여준다.
-// /window.html · /window2.html 은 주소를 직접 열면 그대로 동작한다
-const SHOW_UTIC = false;
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
 const MAX_KM = 20;          // 서울숲에서 이 거리 안의 지점만
@@ -224,8 +220,39 @@ export function initOutside() {
       if (mine !== opened) return;
       if (!fallback) return fail();
       fallback();
-      status.textContent = '고속도로 영상을 지금 불러올 수 없어 서울숲 주변 영상을 보여드려요';
+      status.textContent = '고속도로 영상을 지금 불러올 수 없어 진짜 창문(서울숲 주변)을 보여드려요';
     }
+  }
+
+  // 창문의 두 갈래: 진짜 창문(서울숲 주변, UTIC) / 고속도로 상황(ITS)
+  // UTIC 요청을 아끼려고 처음에는 고속도로를 보여주고, 진짜 창문은 누를 때만 연다
+  function showSources(key) {
+    const make = (kind, title, sub) => {
+      const b = document.createElement('button');
+      b.className = `outside-source-tab outside-source-tab--${kind}`;
+      const strong = document.createElement('b');
+      strong.textContent = title;
+      const small = document.createElement('span');
+      small.textContent = sub;
+      b.append(strong, small);
+      sourceEl.appendChild(b);
+      return b;
+    };
+    const near = make('near', '🪟 진짜 창문', '서울숲 주변 거리 풍경');
+    const road = make('road', '🛣 고속도로 상황', '고속도로·국도 교통');
+    const select = tab => [near, road].forEach(b => {
+      b.classList.toggle('is-active', b === tab);
+      b.setAttribute('aria-pressed', b === tab);
+    });
+    const showWindow = () => { select(near); showNearList(key); };
+    const showRoad = () => {
+      select(road);
+      // 고속도로를 못 불러오면(ITS 월 호출 한도 초과 등) 진짜 창문으로 대신 보여준다
+      showHighway(showWindow);
+    };
+    near.addEventListener('click', showWindow);
+    road.addEventListener('click', showRoad);
+    showRoad();
   }
 
   async function open() {
@@ -240,14 +267,10 @@ export function initOutside() {
       const { apiKey, uticKey } = await getConfig();
       if (mine !== opened) return;
       windowLink.hidden = !uticKey;
-      sourceEl.hidden = !(SHOW_UTIC && uticKey && apiKey); // 사내망에서만 두 가지 중 선택
+      sourceEl.hidden = !(uticKey && apiKey); // 사내망에서만 두 갈래 중 선택
       if (!uticKey) return showHighway();
       if (!apiKey) return showNearList(uticKey);
-      if (!SHOW_UTIC) return showHighway(() => showNearList(uticKey));
-      chips(sourceEl, [
-        { label: '서울숲 주변', show: () => showNearList(uticKey) },
-        { label: '고속도로·국도', show: showHighway },
-      ], x => x.label, x => x.show());
+      showSources(uticKey);
     } catch (e) {
       if (mine === opened) fail();
     }
