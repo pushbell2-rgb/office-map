@@ -8,6 +8,9 @@
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
+// false 면 서울숲 주변(UTIC)을 숨기고 사내망에서도 고속도로·국도만 보여준다.
+// /window.html · /window2.html 은 주소를 직접 열면 그대로 동작한다
+const SHOW_UTIC = false;
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
 const MAX_KM = 20;          // 서울숲에서 이 거리 안의 지점만
@@ -23,6 +26,7 @@ let configPromise = null;
 function getConfig() {
   configPromise ||= fetch('/api/outside')
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(config => (SHOW_UTIC ? config : { ...config, uticKey: null }))
     .catch(e => { configPromise = null; throw e; });
   return configPromise;
 }
