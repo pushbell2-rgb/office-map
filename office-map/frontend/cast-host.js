@@ -23,7 +23,8 @@ export function initCastHost(socket, button, onChange) {
     let captured;
     try {
       captured = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 15 }, audio: false, preferCurrentTab: true,
+        // 송출 PC 부담을 줄이려고 해상도·프레임을 제한
+        video: { frameRate: 15, width: { max: 1280 }, height: { max: 720 } }, audio: false, preferCurrentTab: true,
       });
     } catch (e) { return; } // 사용자가 취소
     const res = await new Promise(done => socket.emit('cast:start', done));

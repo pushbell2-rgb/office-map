@@ -1,56 +1,46 @@
 // ── 창문 모드 ────────────────────────────────────────────────
-// 오피스맵 없이 서울숲 주변 CCTV 를 화면 가득 본다 (사내망 전용). 2×2(4곳). 더 늘리면 UTIC 요청이 많아져 차단 위험이 커진다
+// 오피스맵 없이 서울숲 주변 CCTV 한 곳을 창문처럼 본다 (사내망 전용)
+// 여러 곳 동시 재생은 UTIC 요청과 송출 PC 부담이 커서 한 곳만 재생한다
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 import { initCastHost } from './cast-host.js';
 
-// 한꺼번에 열면 같은 확인 주소가 1초에 여러 번 호출돼 UTIC 차단 기준(1초 5회)에 가까워진다
-const STAGGER = 1500;
+// 선택 상자를 방향키로 빠르게 넘겨도 영상 페이지를 연달아 열지 않게 잠깐 기다린다
+const SWITCH_DELAY = 700;
 
-const grid = document.getElementById('grid');
+const pane = document.getElementById('pane');
 const message = document.getElementById('message');
-const fitButton = document.getElementById('fit');
+const select = document.getElementById('camera');
 
-const cells = NEAR_CAMERAS.slice(0, 4).map(camera => {
-  const cell = document.createElement('div');
-  cell.className = 'cell';
-  const label = document.createElement('span');
-  label.className = 'label';
-  label.textContent = `${camera.name} · ${camera.km.toFixed(1)}km`;
-  cell.appendChild(label);
-  grid.appendChild(cell);
-  return { camera, cell, label };
-});
+// 목록의 첫 번째(한양대)가 기본
+select.replaceChildren(...NEAR_CAMERAS.map((camera, i) =>
+  new Option(`${camera.name} · ${camera.km.toFixed(1)}km`, i)));
+select.value = '0';
 
-let fill = true;
 let key = null;
-let timers = [];
-let players = [];
+let player = null;
+let timer = null;
 let casting = false;
-const fit = () => cells.forEach(({ cell }) => fitUticFrame(cell, fill));
 
-// 탭이 뒤로 가면 끊고, 돌아오면 다시 하나씩 연다
+// 탭이 뒤로 가면 끊고, 돌아오면 다시 연다
 function stop() {
-  timers.forEach(clearTimeout);
-  timers = [];
-  players.forEach(p => p.stop());
-  players = [];
+  clearTimeout(timer);
+  player?.stop();
+  player = null;
 }
-function start() {
-  if (casting && players.length) return; // 송출 중에는 다른 탭을 봐도 계속 재생
+function start(delay = 0) {
   stop();
   if (!key || (document.hidden && !casting)) return;
-  timers = cells.map(({ camera, cell }, i) => setTimeout(() => {
-    players.push(mountUticFrame(cell, camera, key, fill));
-  }, i * STAGGER));
+  timer = setTimeout(() => {
+    player = mountUticFrame(pane, NEAR_CAMERAS[select.value], key);
+  }, delay);
 }
 
-window.addEventListener('resize', fit);
-document.addEventListener('visibilitychange', start);
-fitButton.addEventListener('click', () => {
-  fill = !fill;
-  fitButton.textContent = fill ? '전체 화면 보기' : '칸 꽉 채우기';
-  fit();
+select.addEventListener('change', () => start(SWITCH_DELAY));
+window.addEventListener('resize', () => fitUticFrame(pane));
+document.addEventListener('visibilitychange', () => {
+  if (casting && player) return; // 송출 중에는 다른 탭을 봐도 계속 재생
+  start();
 });
 document.getElementById('full').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
