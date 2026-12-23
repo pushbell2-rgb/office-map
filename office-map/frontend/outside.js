@@ -9,6 +9,7 @@ import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
 // false 면 서울숲 주변(UTIC)을 숨기고 사내망에서도 고속도로·국도만 보여준다.
+// 단, 고속도로 목록을 못 받으면(ITS 월 호출 한도 초과 등) 사내망에서는 UTIC 으로 대신 보여준다.
 // /window.html · /window2.html 은 주소를 직접 열면 그대로 동작한다
 const SHOW_UTIC = false;
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
@@ -19,6 +20,8 @@ const LIST_TTL = 5 * 60 * 1000;
 const RETRY_DELAY = 30 * 1000;
 const CAPTURE_TIMEOUT = 15 * 1000;
 const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
+// 계속 실패할 때는 뜸하게 다시 시도 (ITS 는 월 호출 한도가 있다)
+const LONG_RETRY_DELAY = 10 * 60 * 1000;
 
 let listCache = { at: 0, promise: null };
 let configPromise = null;
@@ -26,7 +29,6 @@ let configPromise = null;
 function getConfig() {
   configPromise ||= fetch('/api/outside')
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(config => (SHOW_UTIC ? config : { ...config, uticKey: null }))
     .catch(e => { configPromise = null; throw e; });
   return configPromise;
 }
@@ -208,7 +210,8 @@ export function initOutside() {
     chips(spotsEl, NEAR_CAMERAS, c => `${c.name} · ${c.km.toFixed(1)}km`, c => showNear(c, key));
   }
 
-  async function showHighway() {
+  // fallback: 목록을 못 받았을 때 대신 보여줄 화면
+  async function showHighway(fallback) {
     const mine = ++opened;
     setMode(false);
     status.textContent = '도로 목록 불러오는 중…';
@@ -218,7 +221,10 @@ export function initOutside() {
       chips(roadsEl, roads, r => r.name, road =>
         chips(spotsEl, road.cameras, c => `${c.spot} · ${c.km.toFixed(1)}km`, showCamera));
     } catch (e) {
-      if (mine === opened) fail();
+      if (mine !== opened) return;
+      if (!fallback) return fail();
+      fallback();
+      status.textContent = '고속도로 영상을 지금 불러올 수 없어 서울숲 주변 영상을 보여드려요';
     }
   }
 
@@ -234,9 +240,10 @@ export function initOutside() {
       const { apiKey, uticKey } = await getConfig();
       if (mine !== opened) return;
       windowLink.hidden = !uticKey;
-      sourceEl.hidden = !(uticKey && apiKey); // 사내망에서만 두 가지 중 선택
+      sourceEl.hidden = !(SHOW_UTIC && uticKey && apiKey); // 사내망에서만 두 가지 중 선택
       if (!uticKey) return showHighway();
       if (!apiKey) return showNearList(uticKey);
+      if (!SHOW_UTIC) return showHighway(() => showNearList(uticKey));
       chips(sourceEl, [
         { label: '서울숲 주변', show: () => showNearList(uticKey) },
         { label: '고속도로·국도', show: showHighway },
@@ -265,6 +272,7 @@ export function initOutside() {
   let capturing = false;
   let captureRun = 0;
   let fails = 0;
+  let blockedUntil = 0; // 목록을 못 받은 뒤에는 창 크기가 바뀌어도 바로 다시 부르지 않는다
   let timer = null;
   let label = '';
 
@@ -280,20 +288,21 @@ export function initOutside() {
   function retryCapture() {
     stopCapture();
     previewName.textContent = '화면을 다시 가져오는 중…';
-    listCache.promise = null;
-    timer = setTimeout(capture, fails++ ? RETRY_DELAY : FIRST_RETRY_DELAY);
+    const delay = fails === 0 ? FIRST_RETRY_DELAY : fails < 3 ? RETRY_DELAY : LONG_RETRY_DELAY;
+    fails++;
+    timer = setTimeout(capture, delay);
   }
 
   // 패널이 보일 때 한 번만 (모바일은 패널이 숨겨져 있어 받지 않음)
   async function capture() {
-    if (captured || capturing || !modal.hidden || preview.offsetParent === null) return;
+    if (captured || capturing || Date.now() < blockedUntil || !modal.hidden || preview.offsetParent === null) return;
     capturing = true;
     clearTimeout(timer);
     const mine = ++captureRun;
     try {
       // 사내망: UTIC 영상은 캡처할 수 없어 미리 저장해 둔 한양대 이미지를 보여준다.
       // UTIC 을 숨겼을 때도 이 이미지는 쓴다 (서버가 사내망에만 준다)
-      const { office, uticKey } = await getConfig();
+      const { office } = await getConfig();
       if (office) {
         const image = new Image();
         image.src = '/api/outside/still';
@@ -303,12 +312,21 @@ export function initOutside() {
         previewCanvas.height = image.naturalHeight;
         previewCanvas.getContext('2d').drawImage(image, 0, 0);
         preview.classList.add('outside-preview--near');
-        previewName.textContent = `${NEAR_CAMERAS[0].name} 앞 · 저장된 화면 · 눌러서 ${uticKey ? '실시간' : '고속도로'} 보기`;
+        previewName.textContent = `${NEAR_CAMERAS[0].name} 앞 · 저장된 화면 · 눌러서 영상 보기`;
         captured = true;
         capturing = false;
         return;
       }
-      const [camera] = (await getRoads())[0].cameras;
+      const roads = await getRoads().catch(() => null);
+      if (mine !== captureRun) return;
+      if (!roads) {
+        capturing = false;
+        blockedUntil = Date.now() + LONG_RETRY_DELAY;
+        previewName.textContent = '고속도로 영상을 지금 불러올 수 없어요';
+        timer = setTimeout(capture, LONG_RETRY_DELAY);
+        return;
+      }
+      const [camera] = roads[0].cameras;
       if (mine !== captureRun) return;
       label = `${camera.road} ${camera.spot} · ${camera.km.toFixed(1)}km`;
       grabPlayer.play(camera.url);
@@ -330,6 +348,10 @@ export function initOutside() {
   });
 
   video.addEventListener('playing', () => { status.textContent = '● 실시간'; });
+  // 창문 모드는 사내망에서만 되므로, 사내망일 때 눈에 띄는 입구를 보여준다
+  getConfig().then(({ uticKey }) => {
+    if (uticKey) document.querySelectorAll('.window-mode-cta').forEach(a => { a.hidden = false; });
+  }).catch(() => {});
   document.getElementById('outside-btn').addEventListener('click', open);
   preview.addEventListener('click', open);
   document.getElementById('outside-close').addEventListener('click', close);

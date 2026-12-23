@@ -1302,9 +1302,23 @@ body.outside-viewing *, body.outside-viewing *::before, body.outside-viewing *::
 .outside-tabs[hidden], .outside-video[hidden], .outside-utic[hidden] { display: none; }
 .outside-utic { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: 8px; }
 .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
-.outside-window-link {
-  position: absolute; top: 28px; right: 24px; font-size: 12px; font-weight: 700; text-decoration: none;
-  color: #fff; background: var(--accent); border-radius: 999px; padding: 7px 14px;
+/* 창문 모드 입구: 나무 창틀 색으로 다른 버튼과 구분 */
+.outside-window-link, .window-card, .btn-window {
+  text-decoration: none; color: #fff; font-weight: 800; text-align: center;
+  background: linear-gradient(135deg, #e0a552, #a8672f); border: 2px solid #ffd58a;
+  animation: window-glow 2.2s ease-in-out infinite;
 }
-.outside-window-link[hidden] { display: none; }
+.outside-window-link { display: block; margin-bottom: 12px; padding: 12px; border-radius: 12px; font-size: 15px; }
+.window-card { display: block; flex-shrink: 0; margin: 10px 12px; padding: 14px 10px; border-radius: 14px; }
+.window-card b { display: block; font-size: 17px; }
+.window-card span { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; }
+.btn-window { padding: 4px 12px; border-radius: 16px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+.window-fab { display: none; position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); padding: 12px 20px; border-radius: 999px; font-size: 14px; }
+@media (max-width: 768px) {
+  .top-bar .btn-window { display: none; }
+  .window-fab { display: block; }
+}
+.outside-window-link[hidden], .window-card[hidden], .btn-window[hidden] { display: none; }
+@keyframes window-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,190,90,.65); } 50% { box-shadow: 0 0 0 6px rgba(255,190,90,0); } }
+@media (prefers-reduced-motion: reduce) { .outside-window-link, .window-card, .btn-window { animation: none; } }
 #outside-viewers[hidden] { display: none; }

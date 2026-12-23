@@ -1147,9 +1147,9 @@ function syncPins(users) {
 const socket = io();
 
 // 창문 모드: 새 탭에 내 이름·아이콘을 넘기고, 지금 보고 있는 사람을 창문 아래에 표시
-document.getElementById('outside-window-link').addEventListener('click', () => {
+document.querySelectorAll('.window-mode-cta').forEach(link => link.addEventListener('click', () => {
   localStorage.setItem('lf-me', JSON.stringify({ name: state.myName, emoji: state.myEmoji }));
-});
+}));
 socket.on('window-viewers', viewers => {
   const el = document.getElementById('outside-viewers');
   el.hidden = !viewers.length;
