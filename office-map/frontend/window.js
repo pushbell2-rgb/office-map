@@ -15,6 +15,7 @@ const select = document.getElementById('camera');
 const status = document.getElementById('status');
 const refreshButton = document.getElementById('refresh');
 const notice = document.getElementById('notice');
+const switching = document.getElementById('switching');
 
 // 목록의 첫 번째(한양대)가 기본
 select.replaceChildren(...NEAR_CAMERAS.map((camera, i) =>
@@ -34,8 +35,9 @@ function setStatus(text, busy = false) {
 }
 
 // 영상 대신 보이는 화면이 언제 모습인지 알리고, 펼치면 이유와 다시 보는 방법을 설명한다
-function showNotice(title, text = '') {
+function showNotice(title, text = '', loading = false) {
   notice.classList.toggle('show', !!title);
+  notice.classList.toggle('loading', loading);
   notice.querySelector('b').textContent = title;
   notice.querySelector('span').textContent = text;
   if (!title) notice.classList.remove('open', 'hover');
@@ -46,6 +48,7 @@ const sceneLabel = () => scene.time ? `🕒 ${scene.time} 화면` : scene.hasSti
 const root = document.documentElement;
 const scene = createScene(pane, {
   onLive() {
+    switching.classList.remove('show');
     showNotice('');
     setStatus('● 실시간', true);
   },
@@ -65,12 +68,19 @@ function refresh(delay = 0) {
   if (!key || document.hidden) return;
   openTimer = setTimeout(() => {
     scene.play(NEAR_CAMERAS[select.value], key, { fill });
-    showNotice(`${sceneLabel()} · 불러오는 중`, '실시간 화면이 준비되면 바로 바뀌어요.');
-    setStatus('실시간 화면 불러오는 중…', true);
+    const now = scene.time ? `지금 보이는 건 ${scene.time} 화면이에요. ` : scene.hasStill ? '지금 보이는 건 저장해 둔 사진이에요. ' : '';
+    showNotice('실시간 영상 불러오는 중', `${now}준비되면 실시간 영상으로 바뀌어요.`, true);
+    setStatus('실시간 영상 불러오는 중…', true);
   }, delay);
 }
 
-select.addEventListener('change', () => refresh(SWITCH_DELAY));
+select.addEventListener('change', () => {
+  if (!key) return;
+  // 이전 카메라 화면이 남아 있으므로, 바꾸는 중이라는 것을 바로 알린다
+  switching.textContent = `${NEAR_CAMERAS[select.value].name} 영상 불러오는 중`;
+  switching.classList.add('show');
+  refresh(SWITCH_DELAY);
+});
 refreshButton.addEventListener('click', () => refresh());
 window.addEventListener('resize', () => {
   fill = isWide();

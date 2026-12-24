@@ -174,11 +174,15 @@ export function initOutside() {
   }
 
   const scene = createScene(uticBox, {
-    onLive() { status.textContent = `● 실시간 · ${BRIEF}`; },
+    onLive() {
+      status.classList.remove('is-loading');
+      status.textContent = `● 실시간 · ${BRIEF}`;
+    },
     onEnd: showEnded,
     onLost: showEnded,
   });
   function showEnded() {
+    status.classList.remove('is-loading');
     status.textContent = `${scene.time ? `🕒 ${scene.time} 화면 · ` : ''}${BRIEF}`;
     replayButton.hidden = false;
   }
@@ -186,7 +190,9 @@ export function initOutside() {
   function showNear(camera, key) {
     replayButton.hidden = true;
     scene.play(camera, key);
-    status.textContent = `${scene.time ? `🕒 ${scene.time} 화면` : scene.hasStill ? '🖼 저장해 둔 사진' : '🪟 창밖'} · 실시간 영상을 불러오는 중이에요 (10초쯤)`;
+    const now = scene.time ? ` · 지금은 ${scene.time} 화면이에요` : scene.hasStill ? ' · 지금은 저장해 둔 사진이에요' : '';
+    status.classList.add('is-loading');
+    status.textContent = `실시간 영상 불러오는 중 (10초쯤)${now}`;
     replayButton.onclick = () => showNear(camera, key);
   }
 
@@ -195,6 +201,7 @@ export function initOutside() {
     player.stop();
     scene.stop();
     replayButton.hidden = true;
+    status.classList.remove('is-loading');
     spotsEl.innerHTML = roadsEl.innerHTML = '';
     uticBox.hidden = !near;
     windowLink.hidden = !near; // 창문 모드 입구는 진짜 창문에서만

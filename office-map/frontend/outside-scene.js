@@ -8,7 +8,7 @@
 import { NEAR_CAMERAS } from './outside-cameras.js';
 import { mountUticFrame, fitUticFrame } from './outside-utic.js';
 
-export const LIVE_TIME = 2 * 60 * 1000;
+export const LIVE_TIME = 60 * 1000;
 
 const root = document.documentElement;
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });

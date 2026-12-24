@@ -204,6 +204,17 @@ app.get('/api/outside', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ apiKey, uticKey, office: isOfficeRequest(req), uticReady: !!process.env.UTIC_API_KEY });
 });
 
+// UTIC 영상 페이지를 여는 차례. 여러 명이 한꺼번에 열어도 사무실 전체에서 1초에 2번을 넘지 않게 간격을 둔다
+const UTIC_GAP = 500;
+let nextUticTurn = 0;
+app.get('/api/outside/turn', (req, res) => {
+  if (!isOfficeRequest(req)) return res.status(403).end();
+  const now = Date.now();
+  const turn = Math.max(now, nextUticTurn);
+  nextUticTurn = turn + UTIC_GAP;
+  res.set('Cache-Control', 'no-store').json({ wait: turn - now });
+});
+
 // 메인 화면의 한양대 교차로 정지 이미지 (UTIC 영상 화면 캡처, 시간대별). 영상과 같이 사내 IP 에만 제공
 app.get('/api/outside/still', (req, res) => {
   if (!isOfficeRequest(req)) return res.status(403).end();

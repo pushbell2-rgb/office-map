@@ -3,7 +3,8 @@
 .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; mix-blend-mode: lighten; }
 /* 차례를 기다리는 페이지: 뒤에서 영상만 돌려 둔다 */
 .utic-frame.is-waiting { opacity: 0; }
-.utic-frame.is-waiting.is-backup { opacity: 1; filter: brightness(.55); }
+/* 장면을 붙잡을 때만 옅게 겹친다. 아직 영상이 안 나왔으면 한가운데에 로딩 고리가 있어 그 자리는 뺀다 */
+.utic-frame.is-waiting.is-backup { opacity: 1; filter: brightness(.55); mask-image: radial-gradient(circle at 211px 156px, transparent 30px, #000 34px); }
 .scene-cover { position: absolute; inset: 0; background: #111827; }
 .scene-cover p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #64748b; }
 .scene-cover p[hidden] { display: none; }

@@ -3,16 +3,26 @@ const UTIC_PLAYER = 'https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp';
 // 영상 페이지를 420×330 으로 띄웠을 때 영상이 놓이는 자리
 const VIDEO = { x: 51, y: 66, w: 320, h: 180 };
 
-// 영상 페이지는 뜬 지 30초쯤 지나면 스스로 새로고침해 몇 초간 검은 화면·로딩 표시가 보인다.
-// 그 전에 다음 페이지를 뒤에서 충분히 돌려 두었다가 바꾼다. 영상 시작은 보통 1~4초, 느리면 10초를 넘긴다.
+// 영상 페이지는 연 지 4~10초에 영상이 나오고, 34초쯤 스스로 새로고침해 몇 초간 검은 화면·로딩 표시가 보인다 (실측).
+// 그 전에 다음 페이지를 뒤에서 돌려 두었다가 바꾼다. 한 페이지를 오래 쓸수록 UTIC 요청이 줄어든다.
 // 시각은 페이지를 연 때부터 잰다
 const FIRST_AT = 10 * 1000;   // 첫 영상을 보여주기 시작하는 가장 이른 때
 const FIRST_WARMUP = 6 * 1000; // 첫 페이지가 뜬 뒤 최소한 기다리는 시간
-const NEXT_AT = 13 * 1000;    // 다음 페이지를 여는 때
-const SETTLED_AT = 25 * 1000; // 영상이 가장 안정적으로 나오는 때 (장면을 붙잡기 좋다)
-const SWAP_AT = 28 * 1000;    // 다음 페이지로 바꾸는 때
+const NEXT_AT = 20 * 1000;    // 다음 페이지를 여는 때
+const SETTLED_AT = 29 * 1000; // 장면을 붙잡는 때 (다음 페이지도 영상이 나올 즈음)
+const SWAP_AT = 30 * 1000;    // 다음 페이지로 바꾸는 때
 const WARMUP = 5 * 1000;      // 다음 페이지가 뜬 뒤 최소한 기다리는 시간
 const USUAL_LOAD = 3 * 1000;  // 페이지가 뜨는 데 보통 걸리는 시간
+
+// UTIC 은 같은 주소를 1초에 5번 넘게 여는 IP 를 차단한다. 사무실은 IP 를 함께 쓰므로 서버가 여는 차례를 나눠 준다
+async function waitTurn() {
+  let wait = Math.random() * 3000; // 서버에 묻지 못하면 제각각 흩어지게
+  try {
+    const r = await fetch('/api/outside/turn', { signal: AbortSignal.timeout(5000) });
+    if (r.ok) wait = (await r.json()).wait;
+  } catch (e) {}
+  return new Promise(resolve => setTimeout(resolve, wait));
+}
 
 // live: 영상을 보여주는 시간. 그 뒤에 버려질 페이지는 열지 않는다. 멈추는 것은 부른 쪽에서 한다.
 // onReady: 영상을 보여줘도 될 때 / onSettled: 페이지마다 한 번, 바꾸기 직전의 안정된 때
@@ -37,8 +47,10 @@ export function mountUticFrame(box, camera, key, { fill = false, live, onReady, 
     at(born + NEXT_AT, open);
   }
 
-  function open() {
+  async function open() {
     if (current && born + SWAP_AT >= endAt) return;
+    await waitTurn();
+    if (stopped) return;
     const frame = createUticFrame(camera, key);
     frame.classList.add('is-waiting');
     const openedAt = Date.now();
