@@ -1,0 +1,24 @@
+/* 창밖 장면 (outside-scene.js): 창문 모드와 메인 팝업이 함께 쓴다 */
+.scene { overflow: hidden; background: #000; isolation: isolate; view-transition-name: scene; }
+.utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; mix-blend-mode: lighten; }
+/* 차례를 기다리는 페이지: 뒤에서 영상만 돌려 둔다 */
+.utic-frame.is-waiting { opacity: 0; }
+.utic-frame.is-waiting.is-backup { opacity: 1; filter: brightness(.55); }
+.scene-cover { position: absolute; inset: 0; background: #111827; }
+.scene-cover p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #64748b; }
+.scene-cover p[hidden] { display: none; }
+.scene-cover img { width: 100%; height: 100%; object-fit: cover; }
+.scene-cover img[hidden] { display: none; }
+.scene-cover.is-behind img { filter: brightness(.45); }
+@media (orientation: portrait) { .scene-cover img { object-fit: contain; } }
+
+/* 화면 전체가 아니라 장면만 전환 대상으로 삼고, 이전 장면을 끝내지 않고 붙잡아 둔다 */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation: none; }
+::view-transition-image-pair(scene) { isolation: isolate; }
+::view-transition-old(scene) { animation: scene-hold 1s linear infinite paused; opacity: 1; mix-blend-mode: normal; filter: brightness(.55); }
+::view-transition-new(scene) { animation: none; opacity: 1; mix-blend-mode: lighten; }
+:root.frozen::view-transition-old(scene) { filter: none; }
+:root.frozen::view-transition-new(scene) { opacity: 0; }
+@keyframes scene-hold { to { outline-color: transparent; } }

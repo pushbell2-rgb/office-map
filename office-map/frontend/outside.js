@@ -6,7 +6,7 @@
 // 팝업을 보는 동안에는
 // body.outside-viewing 으로 3D 렌더링·애니메이션을 멈춰 영상에 성능을 몰아준다
 import { NEAR_CAMERAS } from './outside-cameras.js';
-import { mountUticFrame, fitUticFrame } from './outside-utic.js';
+import { createScene, LIVE_TIME } from './outside-scene.js';
 
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 const OFFICE = { lat: 37.5444, lon: 127.0374 };
@@ -18,6 +18,7 @@ const CAPTURE_TIMEOUT = 15 * 1000;
 const FIRST_RETRY_DELAY = 3 * 1000; // 영상 서버가 가끔 404 를 내서 한 번은 빨리 다시 시도
 // 계속 실패할 때는 뜸하게 다시 시도 (ITS 는 월 호출 한도가 있다)
 const LONG_RETRY_DELAY = 10 * 60 * 1000;
+const BRIEF = `리소스 조절 때문에 ${LIVE_TIME / 60000}분만 보여드려요`;
 
 let listCache = { at: 0, promise: null };
 let configPromise = null;
@@ -134,6 +135,7 @@ export function initOutside() {
   const uticBox  = document.getElementById('outside-utic');
   const windowLink = document.getElementById('outside-window-link');
   const credit   = document.getElementById('outside-credit');
+  const replayButton = document.getElementById('outside-replay');
 
   const preview       = document.getElementById('outside-preview');
   const previewCanvas = document.getElementById('outside-preview-canvas');
@@ -153,20 +155,14 @@ export function initOutside() {
     retryTimer = setTimeout(() => player.play(current.url), FIRST_RETRY_DELAY);
   });
 
-  function chips(container, items, label, onPick) {
-    container.innerHTML = '';
-    const buttons = items.map(item => {
-      const b = document.createElement('button');
-      b.className = 'outside-tab';
-      b.textContent = label(item);
-      b.addEventListener('click', () => {
-        buttons.forEach(x => x.classList.toggle('is-active', x === b));
-        onPick(item);
-      });
-      container.appendChild(b);
-      return b;
-    });
-    buttons[0].click();
+  function pick(container, items, label, name, onPick) {
+    const select = document.createElement('select');
+    select.className = 'outside-select';
+    select.setAttribute('aria-label', name);
+    select.replaceChildren(...items.map((item, i) => new Option(label(item), i)));
+    select.addEventListener('change', () => onPick(items[select.value]));
+    container.replaceChildren(select);
+    onPick(items[0]);
   }
 
   function showCamera(camera) {
@@ -177,23 +173,31 @@ export function initOutside() {
     player.play(camera.url);
   }
 
-  const fitUtic = () => fitUticFrame(uticBox);
-  let utic = null;
-  const stopUtic = () => { utic?.stop(); utic = null; };
+  const scene = createScene(uticBox, {
+    onLive() { status.textContent = `● 실시간 · ${BRIEF}`; },
+    onEnd: showEnded,
+    onLost: showEnded,
+  });
+  function showEnded() {
+    status.textContent = `${scene.time ? `🕒 ${scene.time} 화면 · ` : ''}${BRIEF}`;
+    replayButton.hidden = false;
+  }
 
   function showNear(camera, key) {
-    current = camera;
-    stopUtic();
-    utic = mountUticFrame(uticBox, camera, key);
-    status.textContent = '실시간 영상은 화면이 뜨기까지 몇 초에서 수십 초 걸려요';
+    replayButton.hidden = true;
+    scene.play(camera, key);
+    status.textContent = `${scene.time ? `🕒 ${scene.time} 화면` : scene.hasStill ? '🖼 저장해 둔 사진' : '🪟 창밖'} · 실시간 영상을 불러오는 중이에요 (10초쯤)`;
+    replayButton.onclick = () => showNear(camera, key);
   }
 
   function setMode(near) {
     clearTimeout(retryTimer);
     player.stop();
-    stopUtic();
+    scene.stop();
+    replayButton.hidden = true;
     spotsEl.innerHTML = roadsEl.innerHTML = '';
     uticBox.hidden = !near;
+    windowLink.hidden = !near; // 창문 모드 입구는 진짜 창문에서만
     roadsEl.hidden = video.hidden = near;
     credit.textContent = near
       ? '거리는 서울숲 기준 · 출처: 경찰청 도시교통정보센터(UTIC) · 서울교통정보센터'
@@ -203,7 +207,7 @@ export function initOutside() {
   function showNearList(key) {
     opened++;
     setMode(true);
-    chips(spotsEl, NEAR_CAMERAS, c => `${c.name} · ${c.km.toFixed(1)}km`, c => showNear(c, key));
+    pick(spotsEl, NEAR_CAMERAS, c => `${c.name} · ${c.km.toFixed(1)}km`, '볼 곳 선택', c => showNear(c, key));
   }
 
   // fallback: 목록을 못 받았을 때 대신 보여줄 화면
@@ -214,8 +218,8 @@ export function initOutside() {
     try {
       const roads = await getRoads();
       if (mine !== opened) return;
-      chips(roadsEl, roads, r => r.name, road =>
-        chips(spotsEl, road.cameras, c => `${c.spot} · ${c.km.toFixed(1)}km`, showCamera));
+      pick(roadsEl, roads, r => r.name, '도로 선택', road =>
+        pick(spotsEl, road.cameras, c => `${c.spot} · ${c.km.toFixed(1)}km`, '지점 선택', showCamera));
     } catch (e) {
       if (mine !== opened) return;
       if (!fallback) return fail();
@@ -266,7 +270,6 @@ export function initOutside() {
     try {
       const { apiKey, uticKey } = await getConfig();
       if (mine !== opened) return;
-      windowLink.hidden = !uticKey;
       sourceEl.hidden = !(uticKey && apiKey); // 사내망에서만 두 갈래 중 선택
       if (!uticKey) return showHighway();
       if (!apiKey) return showNearList(uticKey);
@@ -281,7 +284,7 @@ export function initOutside() {
     modal.hidden = true;
     clearTimeout(retryTimer);
     player.stop();
-    stopUtic();
+    scene.stop();
     document.body.classList.remove('outside-viewing');
     capture();
   }
@@ -373,7 +376,7 @@ export function initOutside() {
   video.addEventListener('playing', () => { status.textContent = '● 실시간'; });
   // 창문 모드는 사내망에서만 되므로, 사내망일 때 눈에 띄는 입구를 보여준다
   getConfig().then(({ uticKey }) => {
-    if (uticKey) document.querySelectorAll('.window-mode-cta').forEach(a => { a.hidden = false; });
+    if (uticKey) document.querySelectorAll('.window-mode-cta:not(#outside-window-link)').forEach(a => { a.hidden = false; });
   }).catch(() => {});
   document.getElementById('outside-btn').addEventListener('click', open);
   preview.addEventListener('click', open);
@@ -381,7 +384,7 @@ export function initOutside() {
   windowLink.addEventListener('click', close); // 새 탭의 창문 모드로 넘어가면 팝업 영상은 끊는다
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
-  window.addEventListener('resize', () => { capture(); fitUtic(); });
+  window.addEventListener('resize', () => { capture(); scene.fit(); });
   // 켜 둔 화면도 시간대가 바뀌면 정지 이미지를 새로 받는다 (사내망 이미지에만 해당)
   setInterval(() => {
     if (!preview.classList.contains('outside-preview--near') || document.hidden) return;

@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>서울숲 사옥 LF층 — 회의실 찾기</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="outside-scene.css" />
   <script type="importmap">
   {
     "imports": {
@@ -71,13 +72,16 @@
     <div class="modal-card outside-card">
       <h2 class="modal-title outside-title">🌤 창문</h2>
       <p class="outside-sub">바깥 구경</p>
-      <a id="outside-window-link" class="outside-window-link window-mode-cta" href="window.html" target="_blank" rel="noopener" hidden>🪟 창문 모드로 크게 보기</a>
       <div id="outside-sources" class="outside-tabs" hidden></div>
-      <div id="outside-roads" class="outside-tabs"></div>
-      <div id="outside-spots" class="outside-tabs outside-spots"></div>
+      <a id="outside-window-link" class="outside-window-link window-mode-cta" href="window.html" target="_blank" rel="noopener" hidden>🪟 창문 모드로 크게 보기</a>
+      <div class="outside-selects">
+        <div id="outside-roads"></div>
+        <div id="outside-spots"></div>
+      </div>
       <video id="outside-video" class="outside-video" muted autoplay playsinline></video>
-      <div id="outside-utic" class="outside-utic" hidden></div>
+      <div id="outside-utic" class="outside-utic scene" hidden></div>
       <p id="outside-status" class="outside-status"></p>
+      <button id="outside-replay" class="btn-secondary outside-replay" hidden>▶ 다시 보기</button>
       <p id="outside-credit" class="outside-source"></p>
       <div class="modal-actions">
         <button id="outside-close" class="btn-secondary">닫기</button>
@@ -338,10 +342,6 @@
           📍 내 위치 지금 설정하기
         </button>
       </div>
-      <a class="window-card window-mode-cta" href="window.html" target="_blank" rel="noopener" hidden>
-        <b>🪟 창문 모드 열기</b>
-        <span>지금 서울숲 바깥을 큰 화면으로</span>
-      </a>
       <div id="outside-preview" class="outside-preview" role="button" tabindex="0">
         <span class="outside-preview-title">🌤 창문 <small>바깥 구경</small></span>
         <canvas id="outside-preview-canvas" class="outside-video" width="720" height="480"></canvas>

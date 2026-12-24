@@ -4,32 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>창문 — 서울숲 바깥 구경</title>
+  <link rel="stylesheet" href="outside-scene.css" />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; overflow: hidden; color: #fff; font-family: 'Pretendard', system-ui, sans-serif; background: #000; }
     /* 영상이 화면을 꽉 채우고, 아래에 검은 조작 막대를 둔다 */
     .window { position: fixed; inset: 0; display: flex; flex-direction: column; }
     .glass { position: relative; flex: 1; min-height: 0; }
-    #pane { position: absolute; inset: 0; overflow: hidden; background: #000; }
-    /* 영상 준비 중이거나 멈춘 장면이 풀렸을 때 영상을 덮는 저장 사진 */
-    #idle { position: absolute; inset: 0; }
-    #idle[hidden], #still[hidden] { display: none; }
-    #still { width: 100%; height: 100%; object-fit: cover; }
-    @media (orientation: portrait) { #still { object-fit: contain; } }
-    /* 마지막 장면 붙잡기: 화면 전환(View Transitions)의 이전 화면을 끝내지 않고 남겨 둔다 */
-    :root { view-transition-name: none; }
-    #pane { view-transition-name: pane; }
+    #pane { position: absolute; inset: 0; }
+    /* 붙잡은 장면 위에 보여야 하는 것들은 함께 전환 대상에 넣는다 */
     .viewers { view-transition-name: viewers; }
-    ::view-transition { pointer-events: none; }
-    ::view-transition-group(*) { animation: none; }
-    /* 재생 중에는 붙잡은 장면을 숨겨 두고 실시간(new)을 보여주다가, .frozen 이 되면 붙잡은 장면(old)으로 바꾼다 */
-    ::view-transition-old(pane) { animation: hold 1s linear infinite paused; opacity: 0; mix-blend-mode: normal; }
-    ::view-transition-new(pane) { animation: none; opacity: 1; mix-blend-mode: normal; }
-    :root.frozen::view-transition-old(pane) { opacity: 1; }
-    :root.frozen::view-transition-new(pane) { opacity: 0; }
     ::view-transition-old(viewers) { display: none; }
     ::view-transition-new(viewers) { animation: none; opacity: 1; mix-blend-mode: normal; }
-    @keyframes hold { to { opacity: 1; } }
     /* 지금 보이는 화면의 시각 안내. 평소에는 접혀 있고 올리거나 누르면 설명이 펼쳐진다.
        붙잡은 화면 위에 보여야 해서 함께 전환 대상에 넣는다.
        display:none 이 되면 붙잡은 장면이 풀리므로 visibility 로 숨긴다 */
@@ -43,16 +29,18 @@
     @media (orientation: portrait) { .notice { top: auto; bottom: 14px; } }
     ::view-transition-old(notice) { display: none; }
     ::view-transition-new(notice) { animation: none; opacity: 1; mix-blend-mode: normal; }
-    .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
-    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; padding-bottom: max(12px, env(safe-area-inset-bottom)); background: #0b0b0c; border-top: 1px solid #222226; }
+    .bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 12px 20px; padding-bottom: max(12px, env(safe-area-inset-bottom)); background: #0b0b0c; border-top: 1px solid #222226; white-space: nowrap; }
     .bar select, .bar button { height: 36px; font: inherit; font-size: 13px; color: #f4f4f5; background: #18181b; border: 1px solid #2e2e33; border-radius: 8px; padding: 0 14px; cursor: pointer; }
-    .bar select { min-width: 0; max-width: 100%; }
+    .bar select { flex: 0 1 auto; min-width: 0; }
+    .bar button { flex-shrink: 0; }
     .bar select:hover, .bar button:not(:disabled):hover { background: #27272a; border-color: #3f3f46; }
     .bar #refresh { color: #0b0b0c; background: #f4f4f5; border-color: #f4f4f5; font-weight: 700; }
     .bar #refresh:disabled { color: #71717a; background: #18181b; border-color: #2e2e33; cursor: default; }
-    #status { font-size: 12px; color: #a1a1aa; }
-    .source { margin-left: auto; font-size: 11px; color: #52525b; }
-    @media (max-width: 640px) { .bar { justify-content: center; padding-left: 12px; padding-right: 12px; } .bar select { width: 100%; } .source { width: 100%; margin: 0; text-align: center; } }
+    #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #a1a1aa; }
+    .source { flex-shrink: 0; font-size: 11px; color: #52525b; }
+    @media (max-width: 860px) { .source { display: none; } }
+    /* 좁은 화면: 상태는 영상 위 안내에 나오므로 접고, 전체화면은 아이콘만 */
+    @media (max-width: 640px) { .bar { gap: 8px; padding-left: 12px; padding-right: 12px; } .bar select { flex: 1; } .bar button { padding: 0 12px; } #status, #full span { display: none; } }
     #message { position: fixed; z-index: 1; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; line-height: 1.7; }
     #message:empty { display: none; }
     a { color: #93c5fd; pointer-events: auto; }
@@ -76,17 +64,13 @@
     <div id="viewer-list"></div>
   </div>
   <div class="window">
-    <div class="glass"><div id="pane">
-      <div id="idle" hidden>
-        <img id="still" alt="한양대입구 저장 사진" />
-      </div>
-    </div>
+    <div class="glass"><div id="pane" class="scene"></div>
     <button id="notice" class="notice" aria-expanded="false"><b></b><span></span></button>
     </div>
     <div class="bar">
       <select id="camera" aria-label="볼 곳 선택"></select>
       <button id="refresh">▶ 재생</button>
-      <button id="full">⛶ 전체화면</button>
+      <button id="full" aria-label="전체화면">⛶<span> 전체화면</span></button>
       <span id="status" aria-live="polite"></span>
       <span class="source">출처: 경찰청 UTIC · 서울교통정보센터</span>
     </div>
