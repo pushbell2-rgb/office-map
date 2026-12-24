@@ -6,13 +6,11 @@
   <title>창문 — 서울숲 바깥 구경</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; overflow: hidden; color: #fff; font-family: 'Pretendard', system-ui, sans-serif; background: #171413; }
-    /* 화면 전체가 창틀: 가장자리는 나무 틀, 아래는 창턱, 그 안을 영상으로 꽉 채운다 */
-    .window { position: fixed; inset: 0; display: flex; flex-direction: column; padding: clamp(8px, 1.6vw, 22px) clamp(8px, 1.6vw, 22px) 0; background: linear-gradient(135deg, #c99a66, #9a6a3f 45%, #b98652 70%, #7d5231); }
-    .glass { position: relative; flex: 1; min-height: 0; border: 4px solid #6b4428; border-radius: 4px; }
-    #pane { position: absolute; inset: 0; overflow: hidden; background: #0b1120; }
-    /* 유리 반사와 창틀 안쪽 그림자 (클릭은 통과) */
-    .glass::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%); box-shadow: inset 0 0 22px rgba(0,0,0,.45); }
+    html, body { height: 100%; overflow: hidden; color: #fff; font-family: 'Pretendard', system-ui, sans-serif; background: #000; }
+    /* 영상이 화면을 꽉 채우고, 아래에 검은 조작 막대를 둔다 */
+    .window { position: fixed; inset: 0; display: flex; flex-direction: column; }
+    .glass { position: relative; flex: 1; min-height: 0; }
+    #pane { position: absolute; inset: 0; overflow: hidden; background: #000; }
     /* 영상 준비 중이거나 멈춘 장면이 풀렸을 때 영상을 덮는 저장 사진 */
     #idle { position: absolute; inset: 0; }
     #idle[hidden], #still[hidden] { display: none; }
@@ -32,39 +30,49 @@
     ::view-transition-old(viewers) { display: none; }
     ::view-transition-new(viewers) { animation: none; opacity: 1; mix-blend-mode: normal; }
     @keyframes hold { to { opacity: 1; } }
-    /* 멈춘 장면 안내. 붙잡은 화면 위에 보여야 해서 함께 전환 대상에 넣는다.
+    /* 지금 보이는 화면의 시각 안내. 평소에는 접혀 있고 올리거나 누르면 설명이 펼쳐진다.
+       붙잡은 화면 위에 보여야 해서 함께 전환 대상에 넣는다.
        display:none 이 되면 붙잡은 장면이 풀리므로 visibility 로 숨긴다 */
-    .notice { position: absolute; left: 14px; top: 14px; max-width: min(46%, 440px); padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,.62); font-size: 12px; line-height: 1.6; visibility: hidden; view-transition-name: notice; }
+    .notice { position: absolute; left: 14px; top: 14px; overflow: hidden; padding: 8px 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 18px; background: rgba(10,10,12,.72); color: #fff; font: inherit; font-size: 12px; line-height: 1.6; text-align: left; white-space: nowrap; cursor: pointer; visibility: hidden; view-transition-name: notice; }
     .notice.show { visibility: visible; }
-    .notice b { display: block; font-size: 13px; color: #fde68a; }
-    @media (orientation: portrait) { .notice { top: auto; bottom: 14px; left: 14px; right: 14px; max-width: none; text-align: center; } }
+    .notice b { font-size: 12px; font-weight: 600; }
+    .notice b::after { content: ' ⓘ'; color: #9ca3af; }
+    .notice span { display: none; margin-top: 4px; color: #d1d5db; white-space: normal; }
+    .notice.open, .notice.hover, .notice:focus-visible { white-space: normal; width: min(320px, calc(100% - 28px)); }
+    .notice.open span, .notice.hover span, .notice:focus-visible span { display: block; }
+    @media (orientation: portrait) { .notice { top: auto; bottom: 14px; } }
     ::view-transition-old(notice) { display: none; }
     ::view-transition-new(notice) { animation: none; opacity: 1; mix-blend-mode: normal; }
     .utic-frame { position: absolute; top: 0; left: 0; width: 420px; height: 330px; border: 0; transform-origin: 0 0; }
-    .sill { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px; margin: clamp(8px, 1.6vw, 22px) calc(-1 * clamp(8px, 1.6vw, 22px)) 0; padding: 10px 64px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: linear-gradient(#d2a671, #9a6a3f); box-shadow: 0 -4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.45); }
-    .sill select { max-width: 100%; font: inherit; font-size: 14px; font-weight: 700; color: #3b2a1a; background: #fff6e8; border: 1px solid #7d5231; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
-    .sill button:disabled { opacity: .55; cursor: default; }
-    .sill button { font: inherit; font-size: 12px; color: #fff6e8; background: #6b4428; border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; }
-    .sill span { font-size: 11px; color: #3b2a1a; }
-    .sill i { position: absolute; bottom: 62%; font-style: normal; font-size: clamp(22px, 3.4vw, 40px); filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)); pointer-events: none; }
-    .sill .plant { left: 24px; }
-    .sill .cup { right: 24px; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; padding-bottom: max(12px, env(safe-area-inset-bottom)); background: #0b0b0c; border-top: 1px solid #222226; }
+    .bar select, .bar button { height: 36px; font: inherit; font-size: 13px; color: #f4f4f5; background: #18181b; border: 1px solid #2e2e33; border-radius: 8px; padding: 0 14px; cursor: pointer; }
+    .bar select { min-width: 0; max-width: 100%; }
+    .bar select:hover, .bar button:not(:disabled):hover { background: #27272a; border-color: #3f3f46; }
+    .bar #refresh { color: #0b0b0c; background: #f4f4f5; border-color: #f4f4f5; font-weight: 700; }
+    .bar #refresh:disabled { color: #71717a; background: #18181b; border-color: #2e2e33; cursor: default; }
+    #status { font-size: 12px; color: #a1a1aa; }
+    .source { margin-left: auto; font-size: 11px; color: #52525b; }
+    @media (max-width: 640px) { .bar { justify-content: center; padding-left: 12px; padding-right: 12px; } .bar select { width: 100%; } .source { width: 100%; margin: 0; text-align: center; } }
     #message { position: fixed; z-index: 1; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; line-height: 1.7; }
     #message:empty { display: none; }
     a { color: #93c5fd; pointer-events: auto; }
-    .viewers { position: fixed; z-index: 1; right: clamp(20px, 2.6vw, 36px); top: clamp(20px, 2.6vw, 36px); max-width: min(60vw, 640px); padding: 8px 12px; border-radius: 14px; background: rgba(0,0,0,.55); }
+    .viewers { position: fixed; z-index: 1; right: 14px; top: 14px; overflow: hidden; max-width: min(60vw, 640px); padding: 8px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 18px; background: rgba(10,10,12,.72); }
     .viewers[hidden] { display: none; }
-    .viewers b { display: block; margin-bottom: 6px; font-size: 12px; color: #fde68a; }
-    #viewer-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    #viewers-head { display: block; width: 100%; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.6; color: #fff; background: none; border: 0; text-align: left; white-space: nowrap; cursor: pointer; }
+    #viewers-head::after { content: ' ▴'; color: #9ca3af; }
+    #viewer-count, .viewers.folded #viewers-title, .viewers.folded #viewer-list { display: none; }
+    .viewers.folded #viewer-count { display: inline; }
+    .viewers.folded #viewers-head::after { content: ' ▾'; }
+    #viewer-list { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
     .viewer { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 40px; font-size: 11px; animation: peek 2.2s ease-in-out infinite; }
-    .viewer i { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: #334155; border: 2px solid #fde68a; font-size: 22px; font-style: normal; }
+    .viewer i { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: #27272a; border: 2px solid #fde68a; font-size: 22px; font-style: normal; }
     @keyframes peek { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
     @media (prefers-reduced-motion: reduce) { .viewer { animation: none; } }
   </style>
 </head>
 <body>
   <div id="viewers" class="viewers" hidden>
-    <b>👀 지금 창문을 보고 있는 사람들</b>
+    <button id="viewers-head" aria-expanded="true">👀 <span id="viewers-title">지금 창문을 보고 있는 사람들</span><span id="viewer-count"></span></button>
     <div id="viewer-list"></div>
   </div>
   <div class="window">
@@ -73,16 +81,14 @@
         <img id="still" alt="한양대입구 저장 사진" />
       </div>
     </div>
-    <div id="notice" class="notice" role="status"><b></b><span></span></div>
+    <button id="notice" class="notice" aria-expanded="false"><b></b><span></span></button>
     </div>
-    <div class="sill">
-      <i class="plant" aria-hidden="true">🪴</i>
+    <div class="bar">
       <select id="camera" aria-label="볼 곳 선택"></select>
       <button id="refresh">▶ 재생</button>
-      <span id="status" aria-live="polite"></span>
       <button id="full">⛶ 전체화면</button>
-      <span>출처: 경찰청 UTIC · 서울교통정보센터</span>
-      <i class="cup" aria-hidden="true">☕</i>
+      <span id="status" aria-live="polite"></span>
+      <span class="source">출처: 경찰청 UTIC · 서울교통정보센터</span>
     </div>
   </div>
   <p id="message">불러오는 중…</p>

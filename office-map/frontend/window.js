@@ -11,8 +11,6 @@ const LIVE_TIME = 30 * 1000;
 const REFRESH_EVERY = 10 * 60 * 1000;
 // 끝날 때는 영상이 이미 끊겼거나 검은 화면일 수 있어, 잘 나오고 있는 중간에 장면을 붙잡아 둔다
 const CAPTURE_AFTER = 10 * 1000;
-// 영상을 연 뒤 화면에 나오기까지 대략 걸리는 시간 (곧 버려질 다음 페이지를 열지 않는 데 씀)
-const PREPARE_TIME = 8 * 1000;
 // 저장 사진은 시간대에 따라 바뀌므로 가끔 다시 받는다
 const STILL_REFRESH = 10 * 60 * 1000;
 
@@ -58,12 +56,15 @@ function setStatus(text, busy = false) {
   refreshButton.disabled = busy;
 }
 
-// 영상이 고장 나 멈춘 것으로 보이지 않게, 사진을 보여주는 이유와 다시 보는 방법을 알린다
+// 영상 대신 보이는 화면이 언제 모습인지 알리고, 펼치면 이유와 다시 보는 방법을 설명한다
 function showNotice(title, text = '') {
   notice.classList.toggle('show', !!title);
   notice.querySelector('b').textContent = title;
   notice.querySelector('span').textContent = text;
+  if (!title) notice.classList.remove('open', 'hover');
 }
+// 저장 사진은 찍은 시각을 알 수 없다
+const sceneLabel = () => held ? `🕒 ${capturedAt} 화면` : '🖼 저장해 둔 사진';
 function stopPlayer() {
   clearTimeout(openTimer);
   clearTimeout(captureTimer);
@@ -106,9 +107,9 @@ function freeze() {
     stopPlayer();
     cover();
     root.classList.add('frozen');
-    setStatus(`${held ? capturedAt : clock()} 모습`);
-    showNotice('영상이 멈춘 게 아니에요',
-      `리소스를 적게 쓰려고 사진으로 대신 보여드려요. ${REFRESH_EVERY / 60000}분마다 실시간 화면으로 바뀌어요. 지금 다시 보려면 아래 ▶ 재생 버튼을 눌러주세요.`);
+    setStatus(held ? `${capturedAt} 화면` : '저장 사진');
+    showNotice(sceneLabel(),
+      `영상이 멈춘 게 아니에요. 리소스를 적게 쓰려고 사진으로 대신 보여드려요. ${REFRESH_EVERY / 60000}분마다 실시간 화면으로 바뀌어요. 지금 다시 보려면 아래 ▶ 재생 버튼을 눌러주세요.`);
   };
   if (held) { change(); return Promise.resolve(); }
   return capture(change);
@@ -125,23 +126,29 @@ async function refresh(delay = 0) {
   if (current !== run) return;
   loading = true;
   if (!held) cover();
-  showNotice('실시간 화면을 불러오는 중이에요', '준비되면 바로 바뀌어요.');
+  showNotice(`${sceneLabel()} · 불러오는 중`, '실시간 화면이 준비되면 바로 바뀌어요.');
   setStatus(held ? '새 모습 불러오는 중…' : '영상 준비 중…', true);
   openTimer = setTimeout(() => {
-    const until = Date.now() + PREPARE_TIME + LIVE_TIME;
-    player = mountUticFrame(pane, NEAR_CAMERAS[select.value], key, fill, until, () => {
-      loading = false;
-      idle.hidden = true;
-      showNotice('');
-      release();
-      setStatus('● 실시간', true);
-      captureTimer = setTimeout(() => capture(), CAPTURE_AFTER);
-      freezeTimer = setTimeout(() => {
-        freeze();
-        nextTimer = setTimeout(refresh, REFRESH_EVERY);
-      }, LIVE_TIME);
+    player = mountUticFrame(pane, NEAR_CAMERAS[select.value], key, fill, {
+      live: LIVE_TIME,
+      onReady() {
+        loading = false;
+        idle.hidden = true;
+        showNotice('');
+        release();
+        setStatus('● 실시간', true);
+        captureTimer = setTimeout(() => capture(), CAPTURE_AFTER);
+        freezeTimer = setTimeout(finish, LIVE_TIME);
+      },
+      // 다음 영상이 늦으면 검은 화면이 보이기 전에 일찍 끝낸다
+      onStale: finish,
     });
   }, delay);
+}
+function finish() {
+  clearTimeout(nextTimer);
+  freeze();
+  nextTimer = setTimeout(refresh, REFRESH_EVERY);
 }
 function refreshLater() {
   clearTimeout(resizeTimer);
@@ -174,6 +181,51 @@ document.getElementById('full').addEventListener('click', () => {
   else document.documentElement.requestFullscreen?.();
 });
 
+// ── 접었다 펴기 ──
+// 크기가 바뀌는 모습을 부드럽게 이어 준다
+function morph(el, change) {
+  const from = el.getBoundingClientRect();
+  change();
+  const to = el.getBoundingClientRect();
+  if (from.width === to.width && from.height === to.height) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }],
+    { duration: 350, easing: 'ease' });
+}
+
+const viewersBox = document.getElementById('viewers');
+let foldTimer = null;
+function foldViewers(folded) {
+  clearTimeout(foldTimer);
+  morph(viewersBox, () => viewersBox.classList.toggle('folded', folded));
+  document.getElementById('viewers-head').setAttribute('aria-expanded', !folded);
+}
+
+// 화면을 붙잡고 있는 동안에는 그 위의 안내·접속자 상자가 클릭을 직접 받지 못해, 누른 위치로 판단한다
+const inside = (el, e) => {
+  const r = el.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+};
+const onNotice = e => notice.classList.contains('show') && inside(notice, e);
+const onViewers = e => !viewersBox.hidden && inside(viewersBox, e);
+document.addEventListener('pointermove', e => {
+  const over = onNotice(e);
+  if (e.pointerType === 'mouse' && over !== notice.classList.contains('hover')) {
+    morph(notice, () => notice.classList.toggle('hover', over));
+  }
+  root.style.cursor = over || onViewers(e) ? 'pointer' : '';
+});
+document.addEventListener('click', e => {
+  // 키보드로 누른 경우에는 위치가 없다
+  const keyboard = e.detail === 0 ? e.target.closest('#notice, #viewers-head') : null;
+  if (keyboard?.id === 'notice' || (e.detail && onNotice(e))) {
+    morph(notice, () => notice.classList.toggle('open'));
+    notice.setAttribute('aria-expanded', notice.classList.contains('open'));
+  } else if (keyboard?.id === 'viewers-head' || (e.detail && onViewers(e))) {
+    foldViewers(!viewersBox.classList.contains('folded'));
+  }
+});
+
 // ── 지금 창문을 보고 있는 사람들 ──
 function readMe() {
   try {
@@ -189,7 +241,11 @@ const announce = () => { if (key) socket.emit(document.hidden ? 'window-leave' :
 socket.on('connect', announce);
 document.addEventListener('visibilitychange', announce);
 socket.on('window-viewers', viewers => {
-  document.getElementById('viewers').hidden = !viewers.length;
+  const first = viewersBox.hidden && viewers.length > 0;
+  viewersBox.hidden = !viewers.length;
+  document.getElementById('viewer-count').textContent = `${viewers.length}명 보는 중`;
+  // 처음에는 펼쳐서 보여주고 5초 뒤 접는다
+  if (first && !viewersBox.classList.contains('folded')) foldTimer = setTimeout(() => foldViewers(true), 5000);
   document.getElementById('viewer-list').replaceChildren(...viewers.map((v, i) => {
     const item = document.createElement('span');
     item.className = 'viewer';
