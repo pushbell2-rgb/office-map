@@ -23,6 +23,7 @@ select.replaceChildren(...NEAR_CAMERAS.map((camera, i) =>
 select.value = '0';
 
 let key = null;
+let keyless = false; // 사내망이 아니어서 영상을 볼 수 없음
 let openTimer = null;
 let nextTimer = null;
 // 가로 화면은 꽉 채우고(가장자리가 조금 잘림), 세로 화면은 너무 많이 잘려서 전체를 보여준다
@@ -75,10 +76,11 @@ function refresh(delay = 0) {
 }
 
 select.addEventListener('change', () => {
-  if (!key) return;
+  if (keyless) return;
   // 이전 카메라 화면이 남아 있으므로, 바꾸는 중이라는 것을 바로 알린다
   switching.textContent = `${NEAR_CAMERAS[select.value].name} 영상 불러오는 중`;
   switching.classList.add('show');
+  message.textContent = '';
   refresh(SWITCH_DELAY);
 });
 refreshButton.addEventListener('click', () => refresh());
@@ -182,7 +184,11 @@ try {
   if (key) {
     refresh();
   }
+  keyless = !key;
+  if (keyless) switching.classList.remove('show');
   announce();
 } catch (e) {
+  keyless = true;
+  switching.classList.remove('show');
   message.textContent = '불러오지 못했어요. 새로고침해 주세요.';
 }
