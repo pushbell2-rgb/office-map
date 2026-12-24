@@ -32,6 +32,7 @@ let fill = isWide();
 
 function setStatus(text, busy = false) {
   status.textContent = text;
+  status.classList.toggle('live', text.startsWith('●')); // 실시간 표시의 동그라미만 빨갛게
   refreshButton.disabled = busy;
 }
 

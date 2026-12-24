@@ -46,6 +46,8 @@
     .bar #refresh { color: #0b0b0c; background: #f4f4f5; border-color: #f4f4f5; font-weight: 700; }
     .bar #refresh:disabled { color: #71717a; background: #18181b; border-color: #2e2e33; cursor: default; }
     #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #a1a1aa; }
+    #status.live { color: #f4f4f5; }
+    #status.live::first-letter { color: #ef4444; }
     .source { flex-shrink: 0; font-size: 11px; color: #52525b; }
     @media (max-width: 860px) { .source { display: none; } }
     /* 좁은 화면: 상태는 영상 위 안내에 나오므로 접고, 전체화면은 아이콘만 */
